@@ -13,7 +13,9 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <unistd.h>
+#include <time.h>
 #define MUGSHOT_TEST_TOUCHID
+static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
 static bool touch_wanted, touch_answer;
 static int touch_ms;                    /* negative: no sensor */
 static atomic_int touch_cancelled, touch_released;
@@ -21,14 +23,14 @@ static void *mugshot_touchid_new(void) { return touch_ms < 0 ? NULL : (void *)&t
 static bool mugshot_touchid_evaluate(void *context, uid_t uid) {
     (void)context;
     if (uid != 4242) return false;
-    for (int i = 0; i < touch_ms / 10; i++) { if (touch_cancelled) return false; usleep(10000); }
+    /* By the clock: on a busy machine every short sleep runs long, and counted ones add up. */
+    double until = seconds() + touch_ms / 1000.0;
+    while (seconds() < until) { if (touch_cancelled) return false; usleep(10000); }
     return touch_answer;
 }
 static void mugshot_touchid_invalidate(void *context) { (void)context; touch_cancelled = 1; }
 static void mugshot_touchid_release(void *context) { (void)context; touch_released++; }
 #include "../../pam/pam_faceid.c"
-
-static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
 
 static volatile sig_atomic_t sudo_saw = 0;
 static void sudo_handler(int sig) { sudo_saw = sig; }
