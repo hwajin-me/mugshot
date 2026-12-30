@@ -47,6 +47,9 @@
 #define REPLY_TIMEOUT_S 12
 #define REPLY_TIMEOUT_PEER_S 50
 
+#define FINDER_RIGHT "com.apple.desktopservices"
+#define FINDER_HELPER "/System/Library/PrivateFrameworks/DesktopServicesPriv.framework/Versions/A/Resources/DesktopServicesHelper"
+
 static os_log_t mugshot_log(void) {
     static os_log_t handle;
     static dispatch_once_t once;
@@ -122,7 +125,9 @@ static size_t clean_hint(char out[121], const unsigned char *bytes, size_t lengt
     return n;
 }
 
-static size_t authorization_request(Mechanism *m, char *out, size_t capacity) {
+static size_t authorization_request(Mechanism *m, char *out, size_t capacity, bool delegated) {
+    /* Its own verb: an engine from before the Finder setting refuses it instead of ignoring the setting. */
+    if (delegated) return (size_t)snprintf(out, capacity, "VERIFY_AUTHZ_FINDER %s\tFinder\n", FINDER_RIGHT);
     const AuthorizationValue *right = NULL, *client = NULL;
     const AuthorizationCallbacks *cb = m->plugin->callbacks;
     if (cb->GetHintValue(m->engine, "authorize-right", &right) != errAuthorizationSuccess ||
@@ -188,7 +193,7 @@ static void request_cancel(Mechanism *m) {
 static OSStatus conclude_admin(Mechanism *m, uid_t uid, bool ok);
 
 /* false: nothing was started, the caller answers. */
-static bool request_start(Mechanism *m, uid_t uid) {
+static bool request_start(Mechanism *m, uid_t uid, bool delegated) {
     struct passwd *pw = getpwuid(uid);
     if (!pw || !pw->pw_dir) return false;
     Request *r = calloc(1, sizeof(Request));
@@ -203,7 +208,7 @@ static bool request_start(Mechanism *m, uid_t uid) {
         free(r);
         return false;
     }
-    r->length = authorization_request(m, r->text, sizeof(r->text));
+    r->length = authorization_request(m, r->text, sizeof(r->text), delegated);
     r->fd = r->length < sizeof(r->text) ? socket(AF_UNIX, SOCK_STREAM, 0) : -1;
     if (r->fd < 0) { free(r); return false; }
     struct timeval timeout = { .tv_sec = mugshot_seal_requires_peer(uid) ? REPLY_TIMEOUT_PEER_S : REPLY_TIMEOUT_S, .tv_usec = 0 };
@@ -262,6 +267,59 @@ static bool hint_equals(Mechanism *m, const char *key, const char *expected) {
     return length == strlen(expected) && memcmp(data, expected, length) == 0;
 }
 
+/* ---------- Finder's privileged helper ---------- */
+
+/* The running code must be Apple's own, with this identifier. */
+static bool guest_satisfies(CFStringRef key, CFTypeRef value, CFStringRef text) {
+    if (!value) return false;
+    const void *keys[] = { key }, *values[] = { value };
+    CFDictionaryRef attributes = CFDictionaryCreate(NULL, keys, values, 1,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    SecCodeRef code = NULL;
+    SecRequirementRef requirement = NULL;
+    bool ok = attributes
+        && SecCodeCopyGuestWithAttributes(NULL, attributes, kSecCSDefaultFlags, &code) == errSecSuccess && code
+        && SecRequirementCreateWithString(text, kSecCSDefaultFlags, &requirement) == errSecSuccess && requirement
+        && SecCodeCheckValidity(code, kSecCSDefaultFlags, requirement) == errSecSuccess;
+    if (requirement) CFRelease(requirement);
+    if (code) CFRelease(code);
+    if (attributes) CFRelease(attributes);
+    return ok;
+}
+
+/* Finder changes protected folders through a root helper, so authd reports uid 0 as the client.
+ * That one case is accepted, and only with proof of who asked: this exact right, Apple's helper
+ * at its sealed system path, and an authorization created by the console user's own Finder.
+ * The audit token names the creating process itself; a reused pid cannot stand in for it. */
+static bool is_finder_helper(Mechanism *m, uid_t console) {
+    if (!hint_equals(m, "authorize-right", FINDER_RIGHT) || !hint_equals(m, "client-path", FINDER_HELPER)) return false;
+    const AuthorizationCallbacks *cb = m->plugin->callbacks;
+    const AuthorizationValue *value = NULL;
+    pid_t pid = 0;
+    if (cb->GetHintValue(m->engine, "client-pid", &value) != errAuthorizationSuccess
+        || !value || !value->data || value->length != sizeof(pid)) return false;
+    memcpy(&pid, value->data, sizeof(pid));
+    value = NULL;
+    audit_token_t creator;
+    if (cb->GetHintValue(m->engine, "creator-audit-token", &value) != errAuthorizationSuccess
+        || !value || !value->data || value->length != sizeof(creator)) {
+        os_log(mugshot_log(), "Finder helper without a creator token");
+        return false;
+    }
+    memcpy(&creator, value->data, sizeof(creator));
+    if (audit_token_to_euid(creator) != console || audit_token_to_ruid(creator) != console) return false;
+
+    CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &pid);
+    CFDataRef token = CFDataCreate(NULL, (const UInt8 *)&creator, sizeof(creator));
+    bool ok = guest_satisfies(kSecGuestAttributePid, number,
+                              CFSTR("anchor apple and identifier \"com.apple.DesktopServicesHelper\""))
+        && guest_satisfies(kSecGuestAttributeAudit, token,
+                           CFSTR("anchor apple and identifier \"com.apple.finder\""));
+    if (number) CFRelease(number);
+    if (token) CFRelease(token);
+    return ok;
+}
+
 /* ---------- mechanisms ---------- */
 
 static OSStatus finish(Mechanism *m, AuthorizationResult result) {
@@ -282,19 +340,21 @@ static OSStatus invoke_admin(Mechanism *m) {
         os_log(mugshot_log(), "no client uid hint; native prompt");
         return finish(m, kAuthorizationResultDeny);
     }
-    /* Root clients are refused too: setuid helpers (security_authtrampoline) run as
-     * root on behalf of any account, so uid 0 says nothing about who is asking. */
-    if (client != uid) {
-        os_log(mugshot_log(), "client is not the console user; native prompt");
-        return finish(m, kAuthorizationResultDeny);
-    }
     if (!is_admin(uid)) {
         os_log(mugshot_log(), "console user is not an administrator; native prompt");
         return finish(m, kAuthorizationResultDeny);
     }
+    /* Root clients are refused too: setuid helpers (security_authtrampoline) run as
+     * root on behalf of any account, so uid 0 says nothing about who is asking.
+     * Finder's own helper is the one exception, because its creator can be verified. */
+    bool delegated = client == 0 && is_finder_helper(m, uid);
+    if (client != uid && !delegated) {
+        os_log(mugshot_log(), "client is not the console user; native prompt");
+        return finish(m, kAuthorizationResultDeny);
+    }
     log_hint_string(m, "authorize-right");
     log_hint_string(m, "client-path");
-    if (!request_start(m, uid)) return finish(m, kAuthorizationResultDeny);
+    if (!request_start(m, uid, delegated)) return finish(m, kAuthorizationResultDeny);
     return errAuthorizationSuccess;   /* conclude_admin gives the result */
 }
 

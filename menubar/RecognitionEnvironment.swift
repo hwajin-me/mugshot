@@ -684,3 +684,7 @@ struct RecognitionOptions: View {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("RecognitionEnvironment") { Samples.form { AccessProfilePicker(); RecognitionOptions() } }
+#endif

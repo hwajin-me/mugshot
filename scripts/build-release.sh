@@ -72,6 +72,8 @@ notarize() {
 echo "══ 1  Assemblage de l'app autonome ══"
 MUGSHOT_UPDATES=1 MUGSHOT_REQUIRE_TOKEN="${MUGSHOT_REQUIRE_TOKEN:-1}" LOCAL_SIGN_IDENTITY="$DEV_ID" MUGSHOT_ALLOW_DEVELOPMENT_MIGRATION=1 bash scripts/build-standalone.sh
 
+plutil -replace NSFaceIDUsageDescription -string "Verify your identity to open Mugshot security settings." "$APP/Contents/Info.plist"
+
 echo "══ 2  Signature inside-out (Developer ID + hardened runtime) ══"
 codesign --force --timestamp --options runtime --identifier faceid --entitlements "$HERE/packaging/engine-entitlements.plist" --sign "$DEV_ID" "$APP/Contents/Resources/faceid/faceid"
 # b) exécutables + module PAM (avec entitlements caméra)

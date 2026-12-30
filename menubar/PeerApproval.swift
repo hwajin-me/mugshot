@@ -80,7 +80,11 @@ enum PeerSigningKey {
     static let port: NWEndpoint.Port = 47681
     private static let serviceType = "_mugshot._tcp"
     private let defaults = UserDefaults.standard
+    #if MUGSHOT_CANVAS
+    private var key: Curve25519.Signing.PrivateKey?
+    #else
     private var key = PeerSigningKey.loadOrCreate()
+    #endif
     private var browser: NWBrowser?
     @Published private var discovered: Set<NWBrowser.Result> = []
     @Published private var ready = false
@@ -579,8 +583,10 @@ enum PeerSigningKey {
     }
 
     func refreshPairing() {
+        #if !MUGSHOT_CANVAS
         let key = Self.sealedPeerKey
         if pairedKey != key { pairedKey = key }
+        #endif
     }
 
     /// Short, comparable form of a key (both Macs show it).
@@ -961,3 +967,7 @@ struct PeerOptions: View {
         .onReceive(NotificationCenter.default.publisher(for: HelperManager.sealChanged)) { _ in peer.refreshPairing() }
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("PeerApproval") { Samples.form { PeerOptions(apply: {}) } }
+#endif

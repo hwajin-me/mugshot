@@ -96,3 +96,8 @@ private struct DisplayTile: View {
         .contentShape(RoundedRectangle(cornerRadius: 9))
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("Dual") { Samples.form { LockScreenDisplaysView(displays: Samples.displays, selection: .constant("studio")) } }
+#Preview("Empty") { Samples.form { LockScreenDisplaysView(displays: [], selection: .constant("studio")) } }
+#endif

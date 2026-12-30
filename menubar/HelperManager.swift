@@ -51,6 +51,9 @@ final class HelperManager: ObservableObject {
     }
     /// This user's entry in the root seal, or nil when there is no trustworthy seal.
     static func sealEntry() -> [String: Any]? {
+        #if MUGSHOT_CANVAS
+        nil
+        #else
         var info = stat()
         guard lstat(sealPath, &info) == 0, info.st_uid == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_mode & 0o022 == 0, info.st_size <= 1 << 20,
@@ -58,6 +61,7 @@ final class HelperManager: ObservableObject {
               let entries = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else { return nil }
         return entries[String(getuid())] as? [String: Any]
+        #endif
     }
 
     /// The limits an administrator confirmed; the defaults without a readable seal.

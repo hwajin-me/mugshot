@@ -281,3 +281,13 @@ final class SetupFlow: ObservableObject {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+extension SetupFlow {
+    static var sample: SetupFlow {
+        let flow = SetupFlow()
+        flow.states = [.helper: .done, .fullDisk: .active, .rule: .pending]
+        return flow
+    }
+}
+#endif

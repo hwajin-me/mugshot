@@ -1,12 +1,44 @@
 import CoreGraphics
 import Foundation
 
+for enabled in [false, true] {
+    for unchanged in [false, true] {
+        for expired in [false, true] {
+            for duration in [0.0, 0.34, 0.35, 1.0] {
+                let state = DialogSignals.choiceReadiness(unchanged: unchanged, enabled: enabled,
+                                                          stableFor: duration, expired: expired)
+                if !unchanged || expired {
+                    check(state == .stop, "stop on input or deadline")
+                } else if !enabled || duration < 0.35 {
+                    check(state == .wait, "wait for stable enabled selector")
+                } else {
+                    check(state == .ready, "stable selector ready")
+                }
+            }
+        }
+    }
+}
+let choiceTime = Date(timeIntervalSince1970: 100)
+func stalled(_ kind: DialogSignals.PromptKind, current: DialogSignals.PromptKind = .panel,
+             sheet: Bool = false, due: Date? = choiceTime) -> DialogSignals.ReviewNotice? {
+    DialogSignals.ReviewNotice.stalledChoice(original: kind, current: current, sheet: sheet,
+                                            due: due, now: choiceTime)
+}
+
 // Classification of SecurityAgent windows seen without an Accessibility tree.
 var failures = 0
 func check(_ ok: Bool, _ name: String) {
     print(ok ? "PASS \(name)" : "FAIL \(name)")
     if !ok { failures += 1 }
 }
+
+check(stalled(.panel) == .passwordChoice, "stalled password choice requests manual review")
+check(stalled(.panel, due: nil) == nil, "no guidance before a match")
+check(stalled(.panel, due: choiceTime.addingTimeInterval(1)) == nil, "allow time for the panel transition")
+check(stalled(.panel, current: .system) == nil, "password field clears guidance")
+check(stalled(.pinPanel) == nil, "no stale PIN guidance on password panel")
+check(stalled(.pinPanel, current: .pinPanel) == .pinChoice, "keep PIN guidance")
+check(stalled(.pinPanel, current: .pinPanel, sheet: true) == nil, "no guidance on a PIN sheet")
 
 check(!DialogSignals.untouched(count: 2, originalKeys: 1, currentKeys: 1), "never added to existing input")
 check(!DialogSignals.untouched(count: 0, originalKeys: 1, currentKeys: 2), "a key pressed since interrupts the write")
@@ -126,6 +158,29 @@ for mode in ["off", "face-first", "together"] {
     check(DialogSignals.administratorMode(stored: mode, legacy: false) == mode, "keep explicit mode: \(mode)")
 }
 check(DialogSignals.administratorMode(stored: nil, legacy: false) == "face-first", "legacy order")
+check(!DialogSignals.mayPrescanAdministrator(paired: true, readable: true, admin: true),
+      "paired helper request waits for its actual panel")
+check(DialogSignals.mayPrescanAdministrator(paired: false, readable: true, admin: true),
+      "ordinary administrator request keeps scan ahead")
+check(!DialogSignals.mayPrescanAdministrator(paired: false, readable: false, admin: true),
+      "unknown windows block scan ahead")
+check(DialogSignals.nonemptyLabel("  ", fallback: "OK") == "OK", "empty AX description uses title")
+check(DialogSignals.nonemptyLabel("Cancel", fallback: "OK") == "Cancel", "existing label wins")
+for requester in ["Privacy & Security is trying to modify your system settings.", "vphone-launchpad is trying to install a helper tool."] {
+    let context = DialogSignals.nonemptyLabel("", fallback: "Touch ID or enter your PIN to continue with " + requester)
+    check(DialogSignals.pinChoiceIndex(labels: ["Use\u{a0}PIN…", "Cancel"], messages: [requester, context ?? ""],
+                                       hasPasswordChoice: false) == 0, "PIN choice with AX description for " + requester)
+}
+check(DialogSignals.pinChoiceAction(enabled: false, unchanged: true, expired: false) == .wait, "wait for enabled PIN choice")
+check(DialogSignals.pinChoiceAction(enabled: true, unchanged: true, expired: false) == .press, "ready PIN choice")
+check(DialogSignals.pinChoiceAction(enabled: true, unchanged: false, expired: false) == .review, "user input stops PIN choice")
+check(DialogSignals.pinChoiceAction(enabled: true, unchanged: true, expired: true) == .review, "late enablement cannot reuse a match")
+let updatePrompt = ["AdGuard wants permission to update.", "Touch ID or enter your PIN to continue with “AdGuard”."]
+check(DialogSignals.pinChoiceIndex(labels: ["Use PIN…", "Cancel"], messages: updatePrompt,
+                                   hasPasswordChoice: false) == 0, "AdGuard update shows the PIN choice")
+check(DialogSignals.pinChoiceIndex(labels: ["Use Password…", "Cancel"],
+                                   messages: ["1Password Browser Extension is trying to use a passkey."],
+                                   hasPasswordChoice: true) == nil, "passkey request stays outside the PIN path")
 let privacy = ["Privacy & Security is trying to unlock system settings.", "Touch ID or enter your PIN"]
 for label in ["Use PIN…", "Use PIN...", "PIN 사용…", "PIN을 사용", "PINを使用"] {
     check(DialogSignals.pinChoiceIndex(labels: ["Cancel", label], messages: privacy, hasPasswordChoice: false) == 1,

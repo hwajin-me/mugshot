@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.7] - 2026-12-30
+
+- Finder can use your face when it changes files in a protected folder. The option is off by default, needs "Face ID first", and only accepts Apple's Finder helper working for your own Finder.
+- Settings › Security can require biometrics before the page opens. Checking never blocks the window and can be cancelled. The page locks again after a minute away or when the screen locks.
+- Prompts that offer a PIN or a password wait until their button is steady before Mugshot presses it. The menu bar asks for a direct review when the choice stays on screen.
+- After an update, a paired smart card is ready before setup opens, and its key is kept.
+
 ## [2.1.6] - 2026-12-26
 
 - A second request can no longer replace a pending paired-Mac check. Failed connection starts release the pairing controls, and changing Macs clears stale discovery results.

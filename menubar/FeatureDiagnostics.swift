@@ -54,6 +54,9 @@ extension Feature {
     /// `models: false` keeps a passed model test: it runs a whole process, too much for each time
     /// the app comes to the front.
     func check(models: Bool = true, quiet: Bool = false) {
+        #if MUGSHOT_CANVAS
+        facts = FeatureFacts()
+        #else
         guard !checking || (self.quiet && !quiet) else { return }
         (checking, self.quiet) = (true, quiet)
         round += 1
@@ -94,6 +97,7 @@ extension Feature {
             checked = Date()
             (checking, self.quiet) = (false, false)
         }
+        #endif
     }
 
     nonisolated private static func read(_ start: FeatureFacts, backup: String) -> FeatureFacts {
@@ -344,3 +348,7 @@ struct FeatureChecklist: View {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("FeatureDiagnostics") { Samples.form { FeatureChecklist(restart: {}, open: { _ in }) } }
+#endif

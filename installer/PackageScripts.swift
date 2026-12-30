@@ -219,7 +219,19 @@ enum PackageScripts {
                 fputs("Mugshot: could not clear the old \(service) identity; quit System Settings and approve the current app\n", stderr)
             }
         }
-        if runAsUser(user.uid, "/usr/bin/open", ["-a", app, "--args", "--setup"]) != 0 {
+        // The paired account survives an upgrade, but PlugInKit may still be
+        // discovering the replacement nested driver when setup first asks for it.
+        var launch = ["-a", app]
+        let pairings = NSDictionary(contentsOfFile: "/Library/Application Support/Mugshot/token.plist") as? [String: [String]]
+        let host = app + "/Contents/Library/MugshotTokenHost.app/Contents/MacOS/MugshotTokenHost"
+        if pairings?[user.name]?.isEmpty == false &&
+            (!FileManager.default.isExecutableFile(atPath: host) ||
+             runAsUser(user.uid, host, ["refresh-driver"]) != 0) {
+            fputs("Mugshot: paired driver unavailable, deferring setup until opened manually\n", stderr)
+        } else {
+            launch += ["--args", "--setup"]
+        }
+        if runAsUser(user.uid, "/usr/bin/open", launch) != 0 {
             fputs("Mugshot: could not open setup; open Mugshot from Applications to continue\n", stderr)
         }
         return 0

@@ -488,7 +488,11 @@ private struct EyeLandmarks: View {
                     .accessibilityHidden(true)
             }
             Text(pupils.count == 2 ? L("ui.pupils") : L("ui.no-gaze")).font(.caption)
-        }.task {
+        }
+        #if MUGSHOT_CANVAS
+        .onAppear { pupils = [CGPoint(x: 0.35, y: 0.55), CGPoint(x: 0.65, y: 0.55)] }
+        #else
+        .task {
             let data = data
             let points = await Task.detached { () -> [CGPoint] in
                 let request = VNDetectFaceLandmarksRequest()
@@ -502,6 +506,7 @@ private struct EyeLandmarks: View {
             }.value
             if !Task.isCancelled { pupils = points }
         }
+        #endif
     }
 }
 
@@ -551,6 +556,7 @@ struct SyncOptions: Codable, Equatable {
     var primaryCameraID, backupCameraID: String?
     var cameraKeepOnAC: Bool?
     var standby: CameraStandby?
+    var dialogFinder: Bool?
     var menuIcon: String?
     let limits: [String: Int]
     let shortcut: LockScreenShortcut
@@ -586,7 +592,7 @@ struct SyncOptions: Codable, Equatable {
         dialog = s.dialogMode; sudo = s.sudoMode; display = s.lockHUDDisplay
         primaryCameraID = s.primaryCameraID
         backupCameraID = s.backupCameraID
-        standby = s.standby
+        standby = s.standby; dialogFinder = s.dialogFinder
         menuIcon = d.string(forKey: "faceid.menuIcon") ?? "default"
         camera = s.cameraIndex; limits = s.limits.withoutShape.dictionary; shortcut = s.lockScreenShortcut
         notchSpeed = d.object(forKey: "faceid.notchSpeed") as? Double ?? 1
@@ -645,6 +651,7 @@ struct SyncOptions: Codable, Equatable {
         s.dialogMode = dialog; s.sudoMode = sudo; s.lockScreenShortcut = shortcut
         s.dialogKeychain = !security.skipKeychain; s.autofillSystem = !security.skipSystem
         s.dialogConfirm = security.confirmDialogs; s.limits = security
+        if let dialogFinder { s.dialogFinder = dialogFinder }
         if sameDevice {
             s.cameraIndex = camera
             s.primaryCameraID = primaryCameraID
@@ -874,3 +881,25 @@ final class ProfileAutoSync: ObservableObject {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+extension FaceLibraryView {
+    static var samples: Self {
+        var view = Self(changed: {})
+        let vector = (0..<128).map { sin(Float($0)) * 0.1 }
+        let samples = [40, 110, 210].enumerated().map { index, light in
+            FaceSample(id: String(index), group: "Demo01", vector: vector, light: light, sector: index)
+        }
+        view._archive = State(initialValue: FaceArchive(revision: "demo", samples: samples))
+        return view
+    }
+}
+
+#Preview("Locked") { Samples.form { FaceLibraryView(changed: {}) } }
+#Preview("Samples") { Samples.form { FaceLibraryView.samples } }
+#Preview("Landmarks") {
+    EyeLandmarks(data: NSImage(systemSymbolName: "face.smiling", accessibilityDescription: nil)?.tiffRepresentation ?? Data())
+        .frame(width: 200, height: 200)
+}
+#Preview("Embedding") { EmbeddingPlot(vector: [0.2, -0.4, 0.7]).frame(width: 320, height: 90) }
+#endif

@@ -895,6 +895,22 @@ private final class PromptHUD: DaemonHUDSession {
         check(helperRuns == 0, "no chooser or Touch ID helper runs")
         check(contexts.count == 2 && contexts[0] == "sudo", "sudo HUD context")
         check(contexts[1]?.contains("Settings") == true, "authorization HUD names the app")
+        // Finder's root helper: only in "Face ID first" with the setting on, and only from root.
+        let finderRequest = "VERIFY_AUTHZ_FINDER com.apple.desktopservices\tFinder"
+        for (on, mode) in [(false, "face-first"), (true, "together"), (true, "off")] {
+            var deps = contextDeps
+            deps.dialogFinder = { on }
+            deps.dialogMode = { mode }
+            check(Daemon(dependencies: deps).handle(finderRequest, euid: 0) == "FAIL disabled", "Finder \(on) \(mode): no scan")
+        }
+        var finderDeps = contextDeps
+        finderDeps.dialogFinder = { true }
+        finderDeps.dialogMode = { "face-first" }
+        check(Daemon(dependencies: finderDeps).handle(finderRequest, euid: getuid()) == "ERR forbidden", "Finder: root only")
+        check(contexts.count == 2, "refused Finder requests never scan")
+        check(Daemon(dependencies: finderDeps).handle(finderRequest, euid: 0) == "OK", "Finder on: scans")
+        check(contexts.count == 3 && contexts[2]?.contains("Finder") == true
+                && contexts[2]?.contains("protected folder") == true, "Finder HUD names the action")
         var authenticated = contextDeps
         var askedRight = ""
         authenticated.alreadyAuthorized = { askedRight = $0; return true }

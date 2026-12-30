@@ -6,6 +6,14 @@ import Security
 // no entitlement (this program has none) no key may be made anywhere else.
 @main struct FaceTokenTests {
     static func main() throws {
+        var samples = [true, true, false, true, true, true, true, true]
+        var pauses = 0
+        precondition(FaceToken.waitForDriver(check: { samples.removeFirst() }, pause: { pauses += 1 }))
+        precondition(samples.isEmpty && pauses == 7)
+        pauses = 0
+        precondition(!FaceToken.waitForDriver(check: { false }, pause: { pauses += 1 }))
+        precondition(pauses == 19)
+        print("PASS paired driver stability and timeout")
         let key = P256.Signing.PrivateKey()
         for now in [Date(), Date(timeIntervalSince1970: 2_400_000_000)] {   // validity ends in 2036, and after 2050
             let der = try TokenCertificate.selfSigned(publicKey: key.publicKey, name: "Mugshot Face ID", now: now) {

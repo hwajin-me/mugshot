@@ -268,6 +268,8 @@ final class Settings: ObservableObject {
     @Published var dialogMode: String {
         didSet { d.set(dialogMode, forKey: "faceid.dialogMode") }
     }
+    /// Finder's changes in protected folders, asked for by its root helper (MugshotAuth.c).
+    @Published var dialogFinder: Bool { didSet { d.set(dialogFinder, forKey: "faceid.dialogFinder") } }
     /// sudo: "together", "face-first", "touchid-first" or "off".
     @Published var sudoMode: String { didSet { d.set(sudoMode, forKey: "faceid.sudoMode") } }
     @Published var dialogKeychain: Bool { didSet { d.set(dialogKeychain, forKey: "faceid.dialogKeychain"); limits.skipKeychain = !dialogKeychain } }
@@ -334,6 +336,7 @@ final class Settings: ObservableObject {
         scanOnHover = d.object(forKey: "faceid.scanOnHover") as? Bool ?? false
         scanOnLockInput = d.bool(forKey: "faceid.scanOnLockInput")
         dialogMode = Self.dialogModeStored
+        dialogFinder = d.object(forKey: "faceid.dialogFinder") as? Bool ?? false
         sudoMode = d.string(forKey: "faceid.sudoMode") ?? "together"
         dialogKeychain = d.object(forKey: "faceid.dialogKeychain") as? Bool ?? true
         dialogGrace = Self.grace(d.double(forKey: "faceid.dialogGrace"))
@@ -375,6 +378,7 @@ final class Settings: ObservableObject {
         // The app scans administrator dialogs itself: the plug-in's sequential scan steps aside.
         if SecurityDialogFace.adminActive { e["FACEID_DIALOG_FACE"] = "1" }
         e["FACEID_DIALOG_MODE"] = dialogMode
+        e["FACEID_DIALOG_FINDER"] = dialogFinder ? "1" : "0"
         e["FACEID_SUDO_MODE"] = sudoMode
         return e
     }

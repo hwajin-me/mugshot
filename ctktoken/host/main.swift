@@ -6,6 +6,20 @@ import Foundation
 // to start this helper, never Mugshot itself. Run by `mugshotctl token on|off`, as the user.
 alarm(25)   // never outlive the caller, which gives up after 30 s and cleans up
 switch CommandLine.arguments.dropFirst().first {
+case "refresh-driver":
+    // Refresh only the installed extension. The add path replaces the paired key.
+    guard let plugin = Bundle.main.builtInPlugInsURL?.appendingPathComponent("MugshotToken.appex"),
+          FileManager.default.fileExists(atPath: plugin.path) else { exit(1) }
+    LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
+    let registration = Process()
+    registration.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
+    registration.arguments = ["-a", plugin.path]
+    do { try registration.run() } catch { exit(1) }
+    registration.waitUntilExit()
+    guard registration.terminationStatus == 0,
+          FaceToken.waitForDriver(check: { FaceToken.isRegistered },
+                                  pause: { Thread.sleep(forTimeInterval: 0.5) }) else { exit(1) }
+    print("Mugshot: paired token driver ready")
 case "add":
     let plugin = Bundle.main.builtInPlugInsURL?.appendingPathComponent("MugshotToken.appex").path ?? ""
     // Inside another app's bundle macOS does not look for this one by itself; and it needs a

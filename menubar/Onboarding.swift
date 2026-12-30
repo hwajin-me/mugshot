@@ -421,3 +421,26 @@ private struct QuietButton: ButtonStyle {
             .onHover { hovering = $0 }
     }
 }
+
+#if MUGSHOT_CANVAS
+extension EnrollController {
+    static func canvas(_ phase: Phase) -> EnrollController {
+        let model = EnrollController()
+        model.phase = phase
+        model.coverage = Samples.coverage
+        model.sector = 3
+        model.count = phase == .done ? model.total : 9
+        model.message = phase == .failed ? "Camera unavailable" : ""
+        return model
+    }
+}
+
+#Preview("intro") { OnboardingView(c: .canvas(.intro), onCancel: {}, onFinish: {}).canvas() }
+#Preview("scanning") { OnboardingView(c: .canvas(.scanning), onCancel: {}, onFinish: {}).canvas() }
+#Preview("betweenPasses") { OnboardingView(c: .canvas(.betweenPasses), onCancel: {}, onFinish: {}).canvas() }
+#Preview("sealing") { OnboardingView(c: .canvas(.sealing), onCancel: {}, onFinish: {}).canvas() }
+#Preview("sealPaused") { OnboardingView(c: .canvas(.sealPaused), onCancel: {}, onFinish: {}).canvas() }
+#Preview("failed") { OnboardingView(c: .canvas(.failed), onCancel: {}, onFinish: {}).canvas() }
+#Preview("done") { OnboardingView(c: .canvas(.done), onCancel: {}, onFinish: {}).canvas() }
+#Preview("Ring") { FaceScanRing(coverage: Samples.coverage, sector: 3).frame(width: 260, height: 260).background(.black) }
+#endif

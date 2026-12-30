@@ -291,6 +291,8 @@ struct DaemonDependencies {
     var alreadyAuthorized: (String) -> Bool = { _ in false }
     /// Prompt order chosen in the settings: off, before the dialog (face-first) or with it.
     var dialogMode: () -> String = { ProcessInfo.processInfo.environment["FACEID_DIALOG_MODE"] ?? "together" }
+    /// Whether Finder's privileged helper (protected folders) may be answered by Face ID.
+    var dialogFinder: () -> Bool = { ProcessInfo.processInfo.environment["FACEID_DIALOG_FINDER"] == "1" }
     /// sudo prompt order: together, face-first, touchid-first or off. Order only, never access.
     var sudoMode: () -> String = { ProcessInfo.processInfo.environment["FACEID_SUDO_MODE"] ?? "together" }
     /// Work left once the answer is known (closing the camera, the HUD's last animation). The
@@ -378,6 +380,16 @@ final class Daemon {
             case "token": verb = "VERIFY_TOKEN"
             default: return "ERR bad-command"
             }
+        }
+        // The plug-in accepted this one from Finder's root helper. Only "Face ID first" with the
+        // Finder setting on answers it; every other mode keeps the original macOS prompt.
+        if verb == "VERIFY_AUTHZ_FINDER" {
+            guard euid == 0 else { return "ERR forbidden" }
+            guard dependencies.dialogFinder(), dependencies.dialogMode() == "face-first" else {
+                Log.log("authorization: Face ID is off for Finder")
+                return "FAIL disabled"
+            }
+            verb = "VERIFY_AUTHZ"
         }
         guard ["PING", "SUDO_MODE", "VERIFY", "VERIFY_LOCK", "VERIFY_SUDO", "VERIFY_AUTHZ", "VERIFY_DIALOG", "VERIFY_TOKEN"].contains(verb) else {
             return "ERR unknown"
@@ -1149,6 +1161,7 @@ final class Daemon {
             "system.preferences.timemachine": ("timemachine", "change Time Machine settings"),
             "system.privilege.admin": ("admin", "make changes as an administrator"),
             "system.install.software": ("software", "install software"),
+            "com.apple.desktopservices": ("finder", "change files in a protected folder"),
         ]
         guard let action = actions[fields[0]] else { return fallback }
         return Config.t("engine.authz.context", fallback: "“{app}” wants to {action}").replacingOccurrences(

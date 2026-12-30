@@ -148,6 +148,7 @@ struct LockScreenSetupSheet: View {
         .interactiveDismissDisabled(restarting || flow.saving)
         .mugshotSheet()
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: flow.step)
+        #if !MUGSHOT_CANVAS
         .onAppear { flow.start() }
         .onDisappear { if flow.step == .done { flow.stop() } else { flow.cancel() }; password = "" }
         .onReceive(NotificationCenter.default.publisher(for: .mugshotSessionInactive)) { _ in
@@ -157,6 +158,8 @@ struct LockScreenSetupSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             flow.refresh()
         }
+        #endif
+
     }
 
     private var card: some View {
@@ -295,3 +298,12 @@ struct LockScreenSetupSheet: View {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("Permission needed") { SetupSheet(flow: .sample, onClose: {}).canvas() }
+#Preview("Setup") { SetupSheet(flow: SetupFlow(), onClose: {}).canvas() }
+#Preview("camera") { LockScreenSetupSheet(flow: .canvas(.camera), onClose: {}).canvas() }
+#Preview("accessibility") { LockScreenSetupSheet(flow: .canvas(.accessibility), onClose: {}).canvas() }
+#Preview("password") { LockScreenSetupSheet(flow: .canvas(.password), onClose: {}).canvas() }
+#Preview("done") { LockScreenSetupSheet(flow: .canvas(.done), onClose: {}).canvas() }
+#endif

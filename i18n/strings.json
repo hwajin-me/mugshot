@@ -12,6 +12,7 @@
     "engine.authz.action.startupdisk",
     "engine.authz.action.timemachine",
     "engine.authz.action.admin",
+    "engine.authz.action.finder",
     "engine.authz.action.software"
   ],
   "languages": [
@@ -469,6 +470,32 @@
       "pt-BR": "O Face ID escaneia antes da caixa aparecer; ela abre se o rosto não for reconhecido.",
       "ru": "Face ID сканирует до появления окна; если лицо не распознано, окно открывается.",
       "zh-Hans": "在对话框出现前进行面容 ID 扫描；若未识别面孔则打开对话框。"
+    },
+    "dialog.finder.title": {
+      "de": "Dateiänderungen im Finder",
+      "en": "Finder file changes",
+      "es": "Cambios de archivos en el Finder",
+      "fr": "Modifications de fichiers du Finder",
+      "it": "Modifiche ai file nel Finder",
+      "ja": "Finderのファイル変更",
+      "ko": "Finder 파일 변경",
+      "nl": "Bestandswijzigingen in Finder",
+      "pt-BR": "Alterações de arquivos no Finder",
+      "ru": "Изменения файлов в Finder",
+      "zh-Hans": "访达文件更改"
+    },
+    "dialog.finder.desc": {
+      "de": "Mit „Zuerst Face ID“ genehmigt ein erkanntes Gesicht Änderungen des Finders in geschützten Ordnern ohne Passwort oder PIN.",
+      "en": "With “Face ID first”, a face match approves Finder's changes in protected folders without a password or PIN.",
+      "es": "Con «Face ID primero», una cara reconocida aprueba los cambios del Finder en carpetas protegidas sin contraseña ni PIN.",
+      "fr": "Avec « Face ID d'abord », un visage reconnu approuve les modifications du Finder dans les dossiers protégés, sans mot de passe ni code PIN.",
+      "it": "Con “Prima Face ID”, un volto riconosciuto approva le modifiche del Finder nelle cartelle protette senza password né PIN.",
+      "ja": "「Face IDを先に」では、顔が一致すると、保護されたフォルダへのFinderの変更をパスワードやPINなしで承認します。",
+      "ko": "‘Face ID 먼저’에서 얼굴이 일치하면 보호된 폴더에 대한 Finder의 변경을 암호나 PIN 없이 승인합니다.",
+      "nl": "Met ‘Eerst Face ID’ keurt een herkend gezicht wijzigingen van Finder in beveiligde mappen goed, zonder wachtwoord of pincode.",
+      "pt-BR": "Com “Face ID primeiro”, um rosto reconhecido aprova alterações do Finder em pastas protegidas sem senha nem PIN.",
+      "ru": "В режиме «Сначала Face ID» распознанное лицо подтверждает изменения Finder в защищённых папках без пароля и PIN-кода.",
+      "zh-Hans": "选择“先使用面容 ID”时，面孔匹配即可批准访达对受保护文件夹的更改，无需密码或 PIN。"
     },
     "order.dialog.off": {
       "de": "Dialoge fragen genau wie macOS ohne Mugshot.",
@@ -1210,6 +1237,19 @@
       "pt-BR": "alterar os ajustes de Compartilhamento",
       "ru": "изменить настройки общего доступа",
       "zh-Hans": "更改共享设置"
+    },
+    "engine.authz.action.finder": {
+      "de": "Dateien in einem geschützten Ordner ändern",
+      "en": "change files in a protected folder",
+      "es": "cambiar archivos en una carpeta protegida",
+      "fr": "modifier des fichiers dans un dossier protégé",
+      "it": "modificare file in una cartella protetta",
+      "ja": "保護されたフォルダのファイルを変更",
+      "ko": "보호된 폴더의 파일을 변경",
+      "nl": "bestanden in een beveiligde map wijzigen",
+      "pt-BR": "alterar arquivos em uma pasta protegida",
+      "ru": "изменить файлы в защищённой папке",
+      "zh-Hans": "更改受保护文件夹中的文件"
     },
     "engine.authz.action.software": {
       "de": "Software installieren",
@@ -2191,6 +2231,26 @@
       "en": "Camera → face match with test settings",
       "ko": "카메라 → 테스트 설정으로 얼굴 비교"
     },
+    "nativeGate.title": {
+      "en": "Require biometrics for this page",
+      "ko": "이 페이지에 생체 인증 요구"
+    },
+    "nativeGate.detail": {
+      "en": "Protects this page only. Turn off with your Mac password if biometrics are unavailable.",
+      "ko": "이 페이지만 보호합니다. 생체 인증을 사용할 수 없으면 Mac 암호로 끌 수 있습니다."
+    },
+    "nativeGate.unlock": {
+      "en": "Unlock Mugshot security settings",
+      "ko": "Mugshot 보안 설정 잠금 해제"
+    },
+    "nativeGate.cancel": {
+      "en": "Cancel",
+      "ko": "취소"
+    },
+    "nativeGate.disable": {
+      "en": "Turn off biometric protection for Mugshot security settings",
+      "ko": "Mugshot 보안 설정 생체 인증 끄기"
+    },
     "diag.touch.steps": {
       "en": "Verify Touch ID using macOS",
       "ko": "macOS에서 Touch ID 확인"
@@ -2615,6 +2675,32 @@
       "pt-BR": "%d solicitações do macOS abertas. Revise uma por vez.",
       "nl": "%d macOS-verzoeken open. Controleer ze één voor één.",
       "ru": "Открыто запросов macOS: %d. Проверьте каждый отдельно."
+    },
+    "dialog.review.pinChoice": {
+      "en": "The PIN prompt is still open. Review the request and select Use PIN or Touch ID.",
+      "ko": "PIN 요청 창이 열려 있습니다. 요청을 확인하고 PIN 사용 또는 Touch ID를 선택하세요.",
+      "ja": "PINの確認画面が開いています。要求を確認し、PINを使用するかTouch IDで認証してください。",
+      "zh-Hans": "PIN 提示仍打开。请检查请求并选择使用 PIN 或触控 ID。",
+      "de": "Die PIN-Abfrage ist noch offen. Prüfe die Anfrage und wähle „PIN verwenden“ oder Touch ID.",
+      "fr": "La demande de code PIN reste ouverte. Vérifiez la demande et choisissez le code PIN ou Touch ID.",
+      "es": "La solicitud de PIN sigue abierta. Revísala y elige Usar PIN o Touch ID.",
+      "it": "La richiesta del PIN è ancora aperta. Verificala e scegli Usa PIN o Touch ID.",
+      "pt-BR": "A solicitação do PIN continua aberta. Confira o pedido e escolha Usar PIN ou Touch ID.",
+      "nl": "De pincodevraag staat nog open. Controleer het verzoek en kies ‘Gebruik pincode’ of Touch ID.",
+      "ru": "Окно запроса PIN-кода ещё открыто. Проверьте запрос и выберите PIN-код или Touch ID."
+    },
+    "dialog.review.passwordChoice": {
+      "en": "Review the request, then use Touch ID or choose Use Password… in macOS.",
+      "ko": "요청을 확인한 뒤 macOS 창에서 Touch ID를 사용하거나 ‘암호 사용…’을 선택하세요.",
+      "ja": "要求を確認し、macOSの画面でTouch IDを使うか「パスワードを使用…」を選んでください。",
+      "zh-Hans": "请核对请求，然后在 macOS 中使用触控 ID 或选择“使用密码…”。",
+      "de": "Prüfe die Anfrage und nutze Touch ID oder „Passwort verwenden…“ in macOS.",
+      "fr": "Vérifiez la demande, puis utilisez Touch ID ou choisissez « Utiliser le mot de passe… » dans macOS.",
+      "es": "Revisa la solicitud y usa Touch ID o elige «Usar contraseña…» en macOS.",
+      "it": "Verifica la richiesta e usa Touch ID o scegli “Usa password…” in macOS.",
+      "pt-BR": "Confira a solicitação e use o Touch ID ou escolha “Usar Senha…” no macOS.",
+      "nl": "Controleer het verzoek en gebruik Touch ID of kies ‘Gebruik wachtwoord…’ in macOS.",
+      "ru": "Проверьте запрос и используйте Touch ID или выберите «Использовать пароль…» в macOS."
     },
     "dialog.review.focus": {
       "en": "Select the macOS prompt and review it directly.",

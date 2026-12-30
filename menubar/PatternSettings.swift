@@ -103,7 +103,11 @@ struct PatternsPage: View {
     @State private var shapeSheet: FingerShapeSheet.Mode?
     @State private var pathSheet: FingerShapeSheet.Mode?
 
+    #if MUGSHOT_CANVAS
+    private var ready: Bool { true }
+    #else
     private var ready: Bool { HelperManager.shared.sealNeeded }
+    #endif
     private var any: Bool { settings.limits.shape != nil || settings.limits.path != nil }
 
     var body: some View {
@@ -265,12 +269,14 @@ struct DrawnPatternSheet: View {
     }
 
     func start(_ mode: FingerShapeSheet.Mode) {
+        #if !MUGSHOT_CANVAS
         guard listener == nil, pattern == nil else { return }
         self.mode = mode
         expected = mode == .test ? Settings.shared.limits.path : nil
         guard mode == .enroll || expected != nil else { return }
         if mode == .test, PatternTestLimit.paused { return say("shape.state.paused", "pause.circle", false) }
         listen()
+        #endif
     }
     private func listen() {
         reset()
@@ -373,3 +379,9 @@ struct DrawnPatternSheet: View {
     }
     private func tap() { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("Patterns") { Samples.form { PatternsPage() } }
+#Preview("enroll") { DrawnPatternSheet(mode: .enroll).canvas() }
+#Preview("test") { DrawnPatternSheet(mode: .test).canvas() }
+#endif

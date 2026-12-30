@@ -18,6 +18,18 @@ enum FaceToken {
     static var isAvailable: Bool { driver != nil }
     static var isRegistered: Bool { driver?.tokenConfigurations.isEmpty == false }
 
+    // Extension discovery can briefly report the previous version during an update.
+    // Require consecutive positive samples. Never create or replace a configuration here.
+    static func waitForDriver(check: () -> Bool, pause: () -> Void) -> Bool {
+        var consecutive = 0
+        for attempt in 0..<20 {
+            if attempt > 0 { pause() }
+            consecutive = check() ? consecutive + 1 : 0
+            if consecutive == 5 { return true }
+        }
+        return false
+    }
+
     /// A new key every time: an old certificate can never be used again after a re-registration.
     /// Returns the public key hash, macOS's name for the identity when it is paired.
     static func register() throws -> String {

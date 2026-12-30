@@ -104,6 +104,7 @@ face_token() {
  "$STAGE/face-token"
 }
 job face-token face_token
+job native-gate bash tests/native/native_gate.sh
 job token-pairing compile_run token-pairing -parse-as-library installer/TokenIdentity.swift tests/token_identity.swift
 job icons icons
 job lock-screen-setup bash scripts/check-lock-screen-setup.sh

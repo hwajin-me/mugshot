@@ -104,8 +104,29 @@ int main(void) {
 #else
 static struct passwd *test_getpwuid(uid_t uid);
 #define getpwuid test_getpwuid
+#include <Security/Security.h>
+static OSStatus test_validity(SecCodeRef code, SecCSFlags flags, SecRequirementRef requirement);
+#define SecCodeCheckValidity test_validity
 #include "../../authplugin/MugshotAuth.c"
+#undef SecCodeCheckValidity
 #undef getpwuid
+#include <mach/mach.h>
+
+/* NULL: the real check. Otherwise only requirements naming one of these identifiers pass. */
+static const char *trusted_code;
+static int validity_checks;
+static OSStatus test_validity(SecCodeRef code, SecCSFlags flags, SecRequirementRef requirement) {
+    if (!trusted_code) return SecCodeCheckValidity(code, flags, requirement);
+    validity_checks++;
+    CFStringRef text = NULL;
+    char buffer[256] = {0};
+    assert(SecRequirementCopyString(requirement, kSecCSDefaultFlags, &text) == errSecSuccess);
+    CFStringGetCString(text, buffer, sizeof(buffer), kCFStringEncodingUTF8);
+    CFRelease(text);
+    assert(strstr(buffer, "anchor apple") && !strstr(buffer, "anchor apple generic"));
+    if (strstr(buffer, "com.apple.finder")) return strstr(trusted_code, "finder") ? errSecSuccess : errSecCSReqFailed;
+    return strstr(buffer, "DesktopServicesHelper") && strstr(trusted_code, "helper") ? errSecSuccess : errSecCSReqFailed;
+}
 
 static char home[64];
 static struct passwd account;
@@ -116,9 +137,19 @@ static AuthorizationResult last;
 static OSStatus set_result(AuthorizationEngineRef e, AuthorizationResult r) { (void)e; results++; last = r; return 0; }
 static OSStatus did_deactivate(AuthorizationEngineRef e) { (void)e; deactivated++; return 0; }
 static const char *right_name = "us.myong.mugshot.authorization.selftest";
+static const char *client_path;
+static pid_t client_pid;
+static audit_token_t creator;
+static bool has_creator;
 static OSStatus get_hint(AuthorizationEngineRef e, AuthorizationString key, const AuthorizationValue **out) {
     (void)e;
     static AuthorizationValue value;
+    *out = &value;
+    if (client_path && strcmp(key, "client-path") == 0) {
+        value.data = (void *)client_path; value.length = strlen(client_path) + 1; return 0;
+    }
+    if (client_pid && strcmp(key, "client-pid") == 0) { value.data = &client_pid; value.length = sizeof(client_pid); return 0; }
+    if (has_creator && strcmp(key, "creator-audit-token") == 0) { value.data = &creator; value.length = sizeof(creator); return 0; }
     if (strcmp(key, "authorize-right") != 0) return errAuthorizationInternal;
     value.data = (void *)right_name; value.length = strlen(right_name);
     *out = &value;
@@ -156,6 +187,30 @@ int main(void) {
     assert(api->MechanismInvoke(probe) == 0 && results == 2 && last == kAuthorizationResultDeny);
     api->MechanismDestroy(probe);
 
+    /* A root client is accepted only for Finder's helper, and only when every proof is there. */
+    assert(api->MechanismCreate(plugin, engine, "admin", &probe) == 0);
+    Mechanism *finder = (Mechanism *)probe;
+    mach_msg_type_number_t words = TASK_AUDIT_TOKEN_COUNT;
+    assert(task_info(mach_task_self(), TASK_AUDIT_TOKEN, (task_info_t)&creator, &words) == KERN_SUCCESS);
+    right_name = FINDER_RIGHT; client_path = FINDER_HELPER; client_pid = getpid(); has_creator = true;
+    assert(!is_finder_helper(finder, getuid()));            /* real check: this test is neither program */
+    trusted_code = "helper finder";
+    assert(is_finder_helper(finder, getuid()) && validity_checks == 2);
+    assert(!is_finder_helper(finder, getuid() + 1));        /* another account's Finder */
+    trusted_code = "helper"; assert(!is_finder_helper(finder, getuid()));
+    trusted_code = "finder"; assert(!is_finder_helper(finder, getuid()));
+    trusted_code = "helper finder";
+    has_creator = false; assert(!is_finder_helper(finder, getuid())); has_creator = true;
+    client_pid = 0; assert(!is_finder_helper(finder, getuid())); client_pid = getpid();
+    client_path = "/tmp/DesktopServicesHelper"; assert(!is_finder_helper(finder, getuid())); client_path = FINDER_HELPER;
+    right_name = "system.privilege.admin"; assert(!is_finder_helper(finder, getuid()));
+    char line[256];
+    size_t written = authorization_request(finder, line, sizeof(line), true);
+    assert(written == strlen(line) && strcmp(line, "VERIFY_AUTHZ_FINDER com.apple.desktopservices\tFinder\n") == 0);
+    trusted_code = NULL; client_path = NULL; client_pid = 0; has_creator = false;
+    right_name = "system.preferences";
+    api->MechanismDestroy(probe);
+
     /* An engine that never answers: starting returns at once, cancelling hangs up on it. */
     snprintf(home, sizeof(home), "/tmp/mugshot-c-XXXXXX");
     assert(mkdtemp(home));
@@ -172,7 +227,7 @@ int main(void) {
         AuthorizationMechanismRef m;
         assert(api->MechanismCreate(plugin, engine, "admin", &m) == 0);
         int before = results;
-        assert(request_start((Mechanism *)m, getuid()));
+        assert(request_start((Mechanism *)m, getuid(), false));
         assert(((Mechanism *)m)->request != NULL && results == before);
         if (destroy) api->MechanismDestroy(m);
         else { assert(api->MechanismDeactivate(m) == 0 && deactivated == 1 && !((Mechanism *)m)->request); }
@@ -184,7 +239,7 @@ int main(void) {
     AuthorizationMechanismRef m;
     assert(api->MechanismCreate(plugin, engine, "admin", &m) == 0);
     int before = results;
-    assert(request_start((Mechanism *)m, getuid()));
+    assert(request_start((Mechanism *)m, getuid(), false));
     turn(1.0);
     assert(results == before + 1 && last == kAuthorizationResultDeny);
     api->MechanismDestroy(m);

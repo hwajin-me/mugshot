@@ -43,11 +43,21 @@ struct SettingsView: View {
     @State private var preview: Process?
     @State private var previewError = ""
     private var sudoActive: Bool { sudoOrder.installed }
+    #if MUGSHOT_CANVAS
+    @State private var sudoOrder = PAMConfig.sudoOrder(PAMConfig.sudoLine)
+    @State private var enrolled = true
+    #else
     @State private var sudoOrder = Status.sudoOrder
     @State private var enrolled = Status.enrolled
+    #endif
     @State private var busy = false
+    #if MUGSHOT_CANVAS
+    @State private var adminActive = true
+    @State private var guardActive = false
+    #else
     @State private var adminActive = Status.adminActive
     @State private var guardActive = Status.guardActive
+    #endif
     @State private var componentBusy: Int?
     @State private var note = ""
     @State private var showingSetup = false
@@ -56,10 +66,18 @@ struct SettingsView: View {
     @State private var isTesting = false
     @State private var loginEnabled = false
     @AppStorage("faceid.menuIcon") private var menuIcon = "default"
+    #if MUGSHOT_CANVAS
+    @State private var accessibilityTrusted = true
+    #else
     @State private var accessibilityTrusted = LockScreenAccessibility.isTrusted
+    #endif
     @State private var hasPassword = false
     // Root-owned bundle (installer package): the engine refuses privileged checks otherwise.
+    #if MUGSHOT_CANVAS
+    @State private var protectedInstall = true
+    #else
     @State private var protectedInstall = InstallIntegrity.isProtected()
+    #endif
     // `mugshotctl status`: the PAM module or authorization plugin installed in /usr/local and
     // /Library no longer match this app's copies (typically after a Sparkle update).
     @State private var componentsStale = false
@@ -73,15 +91,24 @@ struct SettingsView: View {
     // Listé une fois : brancher un iPhone pendant que la fenêtre est ouverte est rare,
     // et ré-interroger AVFoundation à chaque rendu réveillerait le téléphone.
     /// Asked once: SwiftUI evaluates a default each time it creates this view.
+    #if MUGSHOT_CANVAS
+    private static let firstCameras = Samples.cameras
+    #else
     private static let firstCameras = Cameras.list()
+    #endif
     @State private var cameras = SettingsView.firstCameras
     @State private var sweeps = 0
+    #if MUGSHOT_CANVAS
+    @State private var fusionDisplays = Samples.displays
+    @State private var hasNotch = true
+    #else
     @State private var fusionDisplays = FusionDisplay.available()
     @State private var hasNotch = !NotchHaptics.connectedNotches().isEmpty
+    #endif
 
     struct TestResult { let ok: Bool; let detail: String; var failure: String? = nil }
 
-    private enum Page: String, Hashable, CaseIterable {
+    enum Page: String, Hashable, CaseIterable {
         case overview, diagnostics, general, update, face, patterns, session, terminal, security, notch, conditions, devices, cloud, components
         var title: String {
             switch self {
@@ -294,6 +321,7 @@ struct SettingsView: View {
             Button(L("ui.turn-off"), role: .destructive, action: disableLockScreenUnlock)
             Button(L("ui.cancel-action"), role: .cancel) {}
         } message: { Text(L("lock.disable.confirm.body")) }
+        #if !MUGSHOT_CANVAS
         .onChange(of: settings.primaryCameraID) { _, _ in sealHelper.scheduleSeal(threshold: settings.threshold) }
         .onChange(of: settings.backupCameraID) { _, _ in sealHelper.scheduleSeal(threshold: settings.threshold) }
         .onChange(of: settings.cameraIndex) { _, _ in sealHelper.scheduleSeal(threshold: settings.threshold) }
@@ -334,6 +362,7 @@ struct SettingsView: View {
             fusionDisplays = FusionDisplay.available()
             hasNotch = !NotchHaptics.connectedNotches().isEmpty
         }
+        #endif
         .sheet(isPresented: $showingSetup) {
             SetupSheet(flow: setup) {
                 showingSetup = false
@@ -371,9 +400,11 @@ struct SettingsView: View {
                     AuthenticationDiagnostics(probes: [.lock])
                 case .terminal: terminalPage
                 case .security:
-                    dialogsSection
-                    SecurityOptions(token: false)
-                    AuthenticationDiagnostics(probes: [.admin, .keychain, .system, .privacy])
+                    NativeSecurityGate {
+                        dialogsSection
+                        SecurityOptions(token: false)
+                        AuthenticationDiagnostics(probes: [.admin, .keychain, .system, .privacy])
+                    }
                 case .components:
                     componentsSection
                     if Status.tokenAvailable || tokenActive {
@@ -561,7 +592,18 @@ struct SettingsView: View {
         settings.screenUnlockEnabled && hasPassword
     }
     /// The engine would accept sudo, lock-screen and administrator checks right now.
+    #if MUGSHOT_CANVAS
+    private var privilegedReady: Bool { true }
+    #else
     private var privilegedReady: Bool { protectedInstall && sealHelper.sealUsable }
+    #endif
+    private var dialogPasswordReady: Bool {
+        #if MUGSHOT_CANVAS
+        true
+        #else
+        LoginPasswordStore.isConfigured && accessibilityTrusted && !StalePasswordGuard.rejected
+        #endif
+    }
     private var lockReady: Bool { enrolled && lockConfigured && accessibilityTrusted && privilegedReady }
     /// Something privileged is set up but the engine would refuse it (seal or install).
     private var privilegedBlocked: Bool { enrolled && (sudoActive || lockConfigured) && !privilegedReady }
@@ -811,6 +853,11 @@ struct SettingsView: View {
                     applyDaemon()
                 }
             }
+            Toggle(isOn: $settings.dialogFinder.onChange {
+                (NSApp.delegate as? AppController)?.restartDaemonIfChanged()
+            }) {
+                SettingLabel(title: L("dialog.finder.title"), detail: L("dialog.finder.desc"))
+            }.disabled(settings.dialogMode != "face-first")
             Toggle(isOn: $adminRestoreFocusAfterClick) {
                 SettingLabel(title: L("dialog.restoreFocus"), detail: L("dialog.restoreFocus.desc"))
             }.disabled(settings.dialogMode != "together")
@@ -821,7 +868,7 @@ struct SettingsView: View {
                 SettingLabel(title: L("autofill.title"), detail: L("autofill.desc"))
             }
             if (settings.dialogMode == "together" || settings.dialogKeychain || settings.autofillSystem)
-                && !(LoginPasswordStore.isConfigured && accessibilityTrusted && !StalePasswordGuard.rejected) {
+                && !dialogPasswordReady {
                 Label(L(StalePasswordGuard.rejected ? "dialog.rejected" : "dialog.requirement"), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(mugshotWarning)
@@ -1209,7 +1256,9 @@ struct SettingsView: View {
         } header: {
             Label(L("set.behavior.camera"), systemImage: "video")
         }
+        #if !MUGSHOT_CANVAS
         .onAppear { cameras = Cameras.list() }
+        #endif
 
         Section {
             sensitivityControl
@@ -1268,6 +1317,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.link)
         }
+
     }
 
     /// Trois crans plutôt qu'une similarité cosinus brute : « 0,36 » ne veut rien dire
@@ -2096,7 +2146,11 @@ private struct UpdateControls: View {
 private struct StandbyOptions: View {
     @ObservedObject private var settings = Settings.shared
     @ObservedObject private var monitor = RecognitionEnvironment.shared
+    #if MUGSHOT_CANVAS
+    @State private var devices: [AVCaptureDevice] = []
+    #else
     @State private var devices = Cameras.fixedDevices()
+    #endif
 
     var body: some View {
         Toggle(isOn: $settings.standby.alwaysOn) {
@@ -2124,7 +2178,10 @@ private struct StandbyOptions: View {
                             ForEach(devices, id: \.uniqueID) { device in
                                 Text(device.localizedName + " · " + String(device.uniqueID.suffix(6))).tag(device.uniqueID)
                             }
-                        }.onAppear { devices = Cameras.fixedDevices() }
+                        }
+                        #if !MUGSHOT_CANVAS
+                        .onAppear { devices = Cameras.fixedDevices() }
+                        #endif
                     } else if rule.filter.target == .name {
                         TextField(L("standby.name"), text: Binding(
                             get: { rule.filter.name }, set: { rule.filter.name = String($0.prefix(128)) }
@@ -2257,3 +2314,43 @@ private struct ScreenFillControls: View {
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.secondary.opacity(0.4)))
     }
 }
+
+#if MUGSHOT_CANVAS
+extension SettingsView {
+    static func canvas(_ destination: Page = .overview, enrolled: Bool = true, section: FaceSection = .faces) -> some View {
+        var view = SettingsView(onEnroll: { _ in }, onApply: {})
+        view._faceSection = State(initialValue: section)
+        view._page = State(initialValue: destination)
+        view._enrolled = State(initialValue: enrolled)
+        return view.frame(width: size.width, height: size.height).allowsHitTesting(false)
+    }
+}
+#Preview("Face • Recognition") { SettingsView.canvas(.face, section: .recognition) }
+#Preview("Face • Security") { SettingsView.canvas(.face, section: .security) }
+#Preview("Face • Data") { SettingsView.canvas(.face, section: .data) }
+#Preview("overview") { SettingsView.canvas(.overview) }
+#Preview("diagnostics") { SettingsView.canvas(.diagnostics) }
+#Preview("general") { SettingsView.canvas(.general) }
+#Preview("update") { SettingsView.canvas(.update) }
+#Preview("face") { SettingsView.canvas(.face) }
+#Preview("patterns") { SettingsView.canvas(.patterns) }
+#Preview("session") { SettingsView.canvas(.session) }
+#Preview("terminal") { SettingsView.canvas(.terminal) }
+#Preview("security") { SettingsView.canvas(.security) }
+#Preview("notch") { SettingsView.canvas(.notch) }
+#Preview("conditions") { SettingsView.canvas(.conditions) }
+#Preview("devices") { SettingsView.canvas(.devices) }
+#Preview("cloud") { SettingsView.canvas(.cloud) }
+#Preview("components") { SettingsView.canvas(.components) }
+#endif
+
+#if MUGSHOT_CANVAS
+#Preview("First launch") { SettingsView.canvas(enrolled: false).preferredColorScheme(.dark) }
+#Preview("HUD copy") { Samples.form { NotchMessageEditor(hudLabels: [:]) } }
+#Preview("Screen fill") { Samples.form { ScreenFillControls() } }
+#Preview("Standby") { Samples.form { StandbyOptions() } }
+#Preview("Shortcut") { Samples.form { LockScreenShortcutRecorder(shortcut: .constant(.defaultShortcut)) } }
+#Preview("Welcome") { HStack { MugshotWelcomeMark(testing: true, result: nil); MugshotWelcomeMark(testing: false, result: false) }.canvas() }
+#Preview("Sidebar") { HStack { SidebarTile(symbol: "lock", color: .indigo); SettingLabel(title: "Mugshot", detail: "Demo Mac") }.canvas() }
+#Preview("Updates") { Samples.form { UpdateControls(controller: SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)) } }
+#endif

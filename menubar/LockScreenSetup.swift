@@ -225,3 +225,13 @@ final class LockScreenSetupFlow: ObservableObject {
 extension Notification.Name {
     static let mugshotContinueSetup = Notification.Name("MugshotContinueSetup")
 }
+
+#if MUGSHOT_CANVAS
+extension LockScreenSetupFlow {
+    static func canvas(_ step: Step) -> LockScreenSetupFlow {
+        let flow = LockScreenSetupFlow(automaticallyPoll: false)
+        flow.step = step
+        return flow
+    }
+}
+#endif

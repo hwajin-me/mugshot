@@ -1,6 +1,7 @@
 // SecuritySettings.swift — Settings › Security: password dialogs, the smart card and the lid. Scans are under Face.
 import SwiftUI
 import Combine
+import CryptoKit
 import LocalAuthentication
 import Security
 import AVFoundation
@@ -98,6 +99,7 @@ struct AuthenticationDiagnostics: View {
     @MainActor private static var pendingRight = false
 
     private struct Installation: Equatable {
+        #if !MUGSHOT_CANVAS
         let sudo = Status.sudoOrder
         let admin = Status.adminActive
         let token = Status.tokenActive
@@ -110,6 +112,12 @@ struct AuthenticationDiagnostics: View {
         let adminUser = SecurityDialogFace.userIsAdmin
         let lockAccess = LockScreenAccessibility.isTrusted
         let limits = HelperManager.sealedLimits
+        #else
+        let sudo = PAMConfig.sudoOrder(PAMConfig.sudoLine)
+        let admin = true, token = false, trusted = true, enrolled = true
+        let protected = true, camera = true, password = true, peer = false
+        let adminUser = true, lockAccess = true, limits = SealLimits()
+        #endif
         var concurrent: Bool { trusted && password && adminUser }
     }
 
@@ -144,6 +152,9 @@ struct AuthenticationDiagnostics: View {
     }
 
     private func refresh(clear: Bool, then probe: Probe? = nil) {
+        #if MUGSHOT_CANVAS
+        snapshot = Installation()
+        #else
         guard running == nil, !refreshing else { return }
         if clear { results.removeAll() }
         let id = cycle.beginRefresh()
@@ -162,6 +173,7 @@ struct AuthenticationDiagnostics: View {
                 if let probe { start(probe) }
             }
         }
+        #endif
     }
 
     private func approvalPath(_ probe: Probe, _ installation: Installation) -> SettingsPolicy.ApprovalPath? {
@@ -424,3 +436,120 @@ struct AuthenticationDiagnostics: View {
         }
     }
 }
+
+// MARK: - Native biometric gate
+enum NativeGateState: Equatable {
+    case off, locked, verifying, open
+    static func resolve(enabled: Bool, busy: Bool, verified: Bool) -> Self {
+        if busy { return .verifying }
+        if !enabled { return .off }
+        return verified ? .open : .locked
+    }
+    /// The page's own actions open system prompts, which deactivate the app: a short absence keeps it open.
+    static func relocks(leftAt: Date?, now: Date) -> Bool {
+        guard let leftAt else { return false }
+        return !(0..<60).contains(now.timeIntervalSince(leftAt))
+    }
+}
+
+// A per-request key and nonce. The proof is consumed locally, never exported as a login credential.
+enum NativeProof {
+    static func verify(_ context: LAContext) -> Bool {
+        guard let acl = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                                                       [.privateKeyUsage, .biometryCurrentSet], nil) else { return false }
+        var nonce = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, nonce.count, &nonce) == errSecSuccess,
+              let key = try? SecureEnclave.P256.Signing.PrivateKey(accessControl: acl, authenticationContext: context),
+              let signature = try? key.signature(for: Data(nonce)) else { return false }
+        return key.publicKey.isValidSignature(signature, for: Data(nonce))
+    }
+}
+
+struct NativeSecurityGate<Content: View>: View {
+    @AppStorage("nativeSecurityGate") private var enabled = false
+    @State private var verified = false
+    @State private var pending: LAContext?
+    @State private var leftAt: Date?
+    @State private var failure = ""
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let state = NativeGateState.resolve(enabled: enabled, busy: pending != nil, verified: verified)
+        Section {
+            Toggle(isOn: Binding(get: { enabled }, set: { desired in
+                if desired { authenticate() }
+                else if verified { enabled = false; reset() }
+                else { authenticate(disable: true) }
+            })) {
+                SettingLabel(title: L("nativeGate.title"), detail: L("nativeGate.detail"))
+            }.disabled(pending != nil)
+            if state == .locked { Button(L("nativeGate.unlock")) { authenticate() } }
+            if state == .verifying {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Button(L("nativeGate.cancel")) { reset() }
+                }
+            }
+            if state == .open { Label(L("diag.authorized"), systemImage: "lock.open") }
+            if !failure.isEmpty { Text(failure).foregroundStyle(.secondary) }
+        }
+        .onDisappear { reset() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            if leftAt == nil { leftAt = Date() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if NativeGateState.relocks(leftAt: leftAt, now: Date()) { verified = false }
+            leftAt = nil
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))
+            .receive(on: DispatchQueue.main)) { _ in reset() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in
+            reset()
+        }
+        if state == .off || state == .open { content() }
+    }
+
+    private func reset() {
+        if let old = pending { DispatchQueue.global(qos: .userInitiated).async { old.invalidate() } }
+        pending = nil
+        verified = false
+        failure = ""
+    }
+
+    private func authenticate(disable: Bool = false) {
+        guard pending == nil else { return }
+        reset()
+        let auth = LAContext()
+        let policy: LAPolicy = disable ? .deviceOwnerAuthentication : .deviceOwnerAuthenticationWithBiometrics
+        let reason = L(disable ? "nativeGate.disable" : "nativeGate.unlock")
+        if !disable { auth.localizedFallbackTitle = "" }
+        pending = auth
+        func finish(_ accepted: Bool, _ message: String) {
+            DispatchQueue.main.async {
+                guard pending === auth else { return }   // cancelled, or the page was closed
+                reset()
+                if accepted {
+                    enabled = !disable
+                    verified = !disable
+                } else { failure = message }
+            }
+        }
+        // Both calls wait for coreauthd, which may not answer: never on the main thread.
+        DispatchQueue.global(qos: .userInitiated).async {
+            var error: NSError?
+            guard auth.canEvaluatePolicy(policy, error: &error),
+                  disable || auth.biometryType == .touchID ||
+                    (auth.biometryType == .faceID && Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil)
+            else { finish(false, error?.localizedDescription ?? L("diag.blocked")); return }
+            auth.evaluatePolicy(policy, localizedReason: reason) { ok, problem in
+                finish(ok && (disable || NativeProof.verify(auth)), problem?.localizedDescription ?? L("diag.failed"))
+            }
+        }
+    }
+}
+
+#if MUGSHOT_CANVAS
+#Preview("Token") { Samples.form { SecurityOptions(token: true) } }
+#Preview("Diagnostics") { Samples.form { AuthenticationDiagnostics(probes: [.face, .touch, .admin]) } }
+#Preview("Gate") { Samples.form { NativeSecurityGate { Text("Demo") } } }
+#endif

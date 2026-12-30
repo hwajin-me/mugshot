@@ -65,6 +65,11 @@
   "diag.privacy",
   "diag.engine.steps",
   "diag.face.steps",
+  "nativeGate.title",
+  "nativeGate.detail",
+  "nativeGate.unlock",
+  "nativeGate.cancel",
+  "nativeGate.disable",
   "diag.touch.steps",
   "diag.lid",
   "diag.hover",
@@ -165,6 +170,8 @@
   "notch.glow.brightness",
   "dialog.review.multiple",
   "dialog.review.focus",
+  "dialog.review.pinChoice",
+  "dialog.review.passwordChoice",
   "dialog.restoreFocus",
   "dialog.restoreFocus.desc",
   "set.update.auto",
@@ -973,5 +980,8 @@
   "seal.restore",
   "seal.change.faces",
   "seal.change.camera",
-  "seal.change.peer"
+  "seal.change.peer",
+  "dialog.finder.title",
+  "dialog.finder.desc",
+  "engine.authz.action.finder"
 ]

@@ -80,9 +80,11 @@ struct AuthHistoryView: View {
         }
         .frame(minWidth: 680, idealWidth: 720, maxWidth: .infinity, minHeight: 460, idealHeight: 560, maxHeight: .infinity)
         .quitsWhileOpen()
+        #if !MUGSHOT_CANVAS
         .onAppear {
             if session == nil { session = UUID(); load() }
         }
+        #endif
         .onDisappear(perform: clearHistoryView)
         .onReceive(NotificationCenter.default.publisher(for: .mugshotSessionInactive)) { _ in
             clearHistoryView()
@@ -293,3 +295,23 @@ private struct QuitsWhileOpen: NSViewRepresentable {
 extension View {
     func quitsWhileOpen() -> some View { background(QuitsWhileOpen().accessibilityHidden(true)) }
 }
+
+#if MUGSHOT_CANVAS
+extension AuthHistoryView {
+    static var samples: Self {
+        var view = Self()
+        let rows = ["ok", "failed", "ok"].enumerated().map { index, outcome in
+            Row(id: String(index), mac: nil, name: "Demo Mac",
+                scan: AuthScan(date: 1_800_000_000 - Double(index * 300), kind: "sudo",
+                               outcome: outcome, seconds: 0.8, score: index == 1 ? 0.27 : 0.92))
+        }
+        view._rows = State(initialValue: rows)
+        view._selected = State(initialValue: rows.first?.id)
+        return view
+    }
+}
+
+#Preview("Empty") { AuthHistoryView().frame(width: 720, height: 560).allowsHitTesting(false) }
+#Preview("Recent scans") { AuthHistoryView.samples.frame(width: 720, height: 560).allowsHitTesting(false) }
+#Preview("Passphrase") { HistoryPassphraseSheet().canvas() }
+#endif

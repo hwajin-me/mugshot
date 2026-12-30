@@ -100,12 +100,14 @@ struct FingerShapeSheet: View {
     private var drawn: TimeInterval = 0
 
     func start(_ mode: FingerShapeSheet.Mode) {
+        #if !MUGSHOT_CANVAS
         guard listener == nil, shape == nil else { return }
         self.mode = mode
         expected = mode == .test ? Settings.shared.limits.shape : nil
         guard mode == .enroll || expected != nil else { return }
         if mode == .test, PatternTestLimit.paused { return paused() }
         listen()
+        #endif
     }
     private func listen() {
         reset()
@@ -233,3 +235,8 @@ struct FingerShapeSheet: View {
     }
     private func tap() { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("enroll") { FingerShapeSheet(mode: .enroll).canvas() }
+#Preview("test") { FingerShapeSheet(mode: .test).canvas() }
+#endif

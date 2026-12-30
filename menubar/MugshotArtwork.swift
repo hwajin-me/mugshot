@@ -220,3 +220,7 @@ struct MugshotAppearancePreview: View {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("Artwork") { VStack { MugshotIcon(glyph: .face); MugshotMascot(size: 100); MugshotAppearancePreview(size: 80, captioned: true) }.canvas() }
+#endif

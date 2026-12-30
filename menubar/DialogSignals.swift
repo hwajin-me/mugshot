@@ -15,6 +15,18 @@ enum DialogSignals {
     enum ReviewNotice: Equatable {
         case multiple(Int)
         case needsAttention
+        case pinChoice
+        case passwordChoice
+
+        static func stalledChoice(original: PromptKind, current: PromptKind, sheet: Bool,
+                                  due: Date?, now: Date) -> Self? {
+            guard original == current, !sheet, let due, now >= due else { return nil }
+            switch current {
+            case .panel: return .passwordChoice
+            case .pinPanel: return .pinChoice
+            default: return nil
+            }
+        }
 
         static func notice(count: Int, hasUniqueFocus: Bool) -> Self? {
             if count > 1 { return .multiple(count) }
@@ -212,10 +224,37 @@ enum DialogSignals {
         return "together"
     }
 
+    // A speculative administrator match cannot be used by a smart-card prompt.
+    static func mayPrescanAdministrator(paired: Bool, readable: Bool, admin: Bool) -> Bool {
+        !paired && readable && admin
+    }
+
+    // AX sometimes exposes an empty value alongside a populated description.
+    static func nonemptyLabel(_ primary: String?, fallback: @autoclosure () -> String?) -> String? {
+        if let primary, !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return primary }
+        return fallback()
+    }
+
+    // Only for the initial method selector. A single enabled sample can be
+    // published while the system is still presenting the panel.
+    enum ChoiceReadiness { case wait, ready, stop }
+    static func choiceReadiness(unchanged: Bool, enabled: Bool, stableFor: TimeInterval,
+                                expired: Bool) -> ChoiceReadiness {
+        guard unchanged, !expired else { return .stop }
+        return enabled && stableFor >= 0.35 ? .ready : .wait
+    }
+
+    enum PINChoiceAction { case wait, press, review }
+    static func pinChoiceAction(enabled: Bool, unchanged: Bool, expired: Bool) -> PINChoiceAction {
+        guard unchanged, !expired else { return .review }
+        return enabled ? .press : .wait
+    }
+
     // Only the switch to PIN entry, never a confirmation or a retry button.
     static func isPINChoice(_ label: String) -> Bool {
         let title = label.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".…")))
-        return ["use pin", "pin 사용", "pin 사용하기", "pin을 사용", "pinを使用"].contains(title.lowercased())
+        let normalized = title.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
+        return ["use pin", "pin 사용", "pin 사용하기", "pin을 사용", "pinを使用"].contains(normalized)
     }
 
     static func pinChoiceIndex(labels: [String], messages: [String], hasPasswordChoice: Bool) -> Int? {

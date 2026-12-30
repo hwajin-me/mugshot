@@ -277,6 +277,8 @@ extension AppController: SPUUpdaterDelegate {
         switch notice {
         case .multiple(let count): return String(format: L("dialog.review.multiple"), count)
         case .needsAttention: return L("dialog.review.focus")
+        case .pinChoice: return L("dialog.review.pinChoice")
+        case .passwordChoice: return L("dialog.review.passwordChoice")
         }
     }
 
@@ -284,7 +286,7 @@ extension AppController: SPUUpdaterDelegate {
         guard let button = statusItem.button else { return }
         switch notice {
         case .multiple(let count): button.title = " \(count)"
-        case .needsAttention: button.title = " !"
+        case .needsAttention, .pinChoice, .passwordChoice: button.title = " !"
         case nil: button.title = ""
         }
         button.imagePosition = notice == nil ? .imageOnly : .imageLeading
@@ -999,7 +1001,9 @@ extension AppController: SPUUpdaterDelegate {
     @objc func quit() { NSApp.terminate(nil) }
 }
 
+#if !MUGSHOT_CANVAS
 @main
+#endif
 struct FaceIDMain {
     @MainActor static func main() {
         // Writing to a child that just exited (daemon, enroll, library import) must fail the
@@ -1043,3 +1047,8 @@ struct FaceIDMain {
         app.run()
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("Ready") { MenuHeader(running: true, enrolled: true, lockScreen: true, terminal: true, administrator: false, blocked: false).canvas(width: 300) }
+#Preview("Blocked") { MenuHeader(running: false, enrolled: false, lockScreen: true, terminal: false, administrator: false, blocked: true).canvas(width: 300) }
+#endif

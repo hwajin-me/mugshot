@@ -121,7 +121,11 @@ struct FaceSecurityOptions: View {
 struct FaceModelSection: View {
     private enum Check { case idle, running, passed, failed }
     @State private var check = Check.idle
+    #if MUGSHOT_CANVAS
+    @State private var sizes: [String: Int64] = ["YuNet": 240_000, "SFace": 37_000_000]
+    #else
     @State private var sizes: [String: Int64] = [:]
+    #endif
 
     var body: some View {
         Section {
@@ -146,9 +150,12 @@ struct FaceModelSection: View {
         } footer: {
             Text(L("face.model.desc"))
         }
+        #if !MUGSHOT_CANVAS
         .task {
             sizes = await Task.detached { Self.measure() }.value
         }
+        #endif
+
     }
 
     private func row(_ name: String, _ purpose: String) -> some View {
@@ -213,7 +220,11 @@ struct FaceDataSection: View {
     /// The enrollment changed: status, engine and seal follow.
     let changed: () -> Void
     let apply: () -> Void
+    #if MUGSHOT_CANVAS
+    @State private var data: FaceData? = Samples.faceData
+    #else
     @State private var data: FaceData?
+    #endif
     @State private var busy = false
     @State private var message = ""
     @State private var pending: Action?
@@ -279,7 +290,10 @@ struct FaceDataSection: View {
             Text(L("set.face.adaptive"))
         }
         .disabled(busy)
+        #if !MUGSHOT_CANVAS
         .onAppear { run(["face-data"]) }
+        #endif
+
         // One dialog for the whole page part: a Section cannot hold several.
         .confirmationDialog(pending?.title ?? "", isPresented: Binding(
             get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
@@ -435,3 +449,9 @@ struct FaceDataSection: View {
         }
     }
 }
+
+#if MUGSHOT_CANVAS
+#Preview("Security") { Samples.form { FaceSecurityOptions(apply: {}) } }
+#Preview("Models") { Samples.form { FaceModelSection() } }
+#Preview("Data") { Samples.form { FaceDataSection(changed: {}, apply: {}) } }
+#endif
