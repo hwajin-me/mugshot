@@ -109,7 +109,7 @@ struct SettingsView: View {
     struct TestResult { let ok: Bool; let detail: String; var failure: String? = nil }
 
     enum Page: String, Hashable, CaseIterable {
-        case overview, diagnostics, general, update, face, patterns, session, terminal, security, notch, conditions, devices, cloud, components
+        case overview, diagnostics, general, update, face, patterns, session, terminal, security, notch, conditions, devices, cloud, components, tests
         var title: String {
             switch self {
             case .overview: return L("ui.overview")
@@ -126,6 +126,7 @@ struct SettingsView: View {
             case .devices: return L("prefs.macs")
             case .cloud: return "iCloud"
             case .components: return L("prefs.components")
+            case .tests: return L("tests.title")
             }
         }
         var symbol: String {
@@ -144,6 +145,7 @@ struct SettingsView: View {
             case .devices: return "desktopcomputer"
             case .cloud: return "icloud"
             case .components: return "puzzlepiece.extension"
+            case .tests: return "checklist"
             }
         }
         var color: Color {
@@ -161,6 +163,7 @@ struct SettingsView: View {
             case .notch: return .purple
             case .devices: return .indigo
             case .components: return .gray
+            case .tests: return .indigo
             case .cloud: return .cyan
             }
         }
@@ -172,6 +175,9 @@ struct SettingsView: View {
         let keys: [String]
         let aliases: String
         switch destination {
+        case .tests:
+            keys = ["tests.title", "tests.log"] + AuthTest.allCases.map { "tests." + $0.rawValue }
+            aliases = "test try log console 테스트 시험 로그 콘솔 sudo Touch ID PIN lock keychain smart card"
         case .diagnostics:
             keys = ["diag.title", "diag.privacy", "diag.test", "feature.checkAll", "feature.reinstallAll"]
             aliases = "repair reinstall check features 복구 재설치 점검 기능 diagnostics test order priority lock PIN sudo Touch ID system.preferences.security 진단 테스트 순서 우선순위 잠금 인증"
@@ -388,6 +394,7 @@ struct SettingsView: View {
                 if destination != .overview || !privilegedBlocked { attentionSection }
                 switch destination {
                 case .overview: overviewPage
+                case .tests: AuthenticationTests()
                 case .diagnostics: AuthenticationDiagnostics(restart: applyDaemon) { page = Page(rawValue: $0) ?? page }
                 case .general: generalPage
                 case .update: updatePage
@@ -1916,7 +1923,7 @@ enum SystemComponents {
 }
 
 /// White symbol on a coloured tile, as in System Settings.
-private struct SidebarTile: View {
+struct SidebarTile: View {
     let symbol: String
     let color: Color
     var body: some View {

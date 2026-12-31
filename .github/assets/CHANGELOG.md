@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.9] - 2026-12-31
+
+- Settings › Tests starts each authentication and the screen lock with a button, and shows a log you can copy.
+
 ## [2.1.8] - 2026-12-31
 
 - An update that makes macOS drop the paired smart card now pairs it again, or turns it off so prompts ask for the password. Before, administrator prompts showed "SmartCard initialization error" and refused every PIN and password.
