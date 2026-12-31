@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [2.1.9] - 2026-12-31
 
+- A Touch ID prompt that is still appearing when your face matches no longer ends the attempt: Mugshot waits for its button and then presses "Use Password" or "Use PIN".
+
 - Settings › Tests starts each authentication and the screen lock with a button, and shows a log you can copy.
 
 ## [2.1.8] - 2026-12-31

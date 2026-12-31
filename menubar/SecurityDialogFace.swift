@@ -1048,24 +1048,33 @@ final class SecurityDialogFace {
                              since: TimeInterval? = nil) {
         guard pendingScan.token == entry.token, pendingScan.matched,
               let index = handled.firstIndex(where: { $0.token == entry.token }) else { return }
-        func stop() {
+        func stop(_ reason: String) {
             guard pendingScan.finish(entry.token) else { return }
             handled[index].reviewChoiceAfter = Date()
-            Self.log.notice("Method choice stopped before press: unstable target, input or deadline")
+            Self.log.notice("Method choice stopped before press: \(reason, privacy: .public)")
         }
         guard !entry.sheet, Self.sessionAllowsTyping, !HelperManager.shared.sealPending,
-              !HelperManager.sealedLimits.skipSystem, Settings.shared.autofillSystem,
-              let panel = Self.touchIDPanel(), !panel.sheet, panel.kind == entry.kind,
-              panel.pid == pid, CFEqual(entry.element, panel.window), Self.focusIsIn(entry.element),
-              previous.map({ CFEqual($0, panel.button) }) ?? true else { stop(); return }
+              !HelperManager.sealedLimits.skipSystem, Settings.shared.autofillSystem else { stop("eligibility"); return }
+        guard Self.pointerButtonCount == clicks, LockScreenInput.keyPressCount == keys,
+              entry.kind != .pinPanel || keys == entry.keys else { stop("user input"); return }
+        // The match can come while the panel is still appearing: one miss is not the end. Look
+        // again until the deadline, and start the steady time over.
+        guard let panel = Self.touchIDPanel(), !panel.sheet, panel.kind == entry.kind,
+              panel.pid == pid, CFEqual(entry.element, panel.window), Self.focusIsIn(entry.element) else {
+            guard .now() < deadline else { stop("panel unreadable or not focused"); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.125) { [weak self] in
+                self?.awaitChoice(entry, pid: pid, keys: keys, clicks: clicks, deadline: deadline)
+            }
+            return
+        }
+        // A redrawn button is a new one: it has to hold steady itself.
+        let same = previous.map { CFEqual($0, panel.button) } ?? true
         let enabled = Self.isEnabled(panel.button, ifUnreadable: false)
         let now = ProcessInfo.processInfo.systemUptime
-        let start = enabled ? (since ?? now) : nil
-        let unchanged = Self.pointerButtonCount == clicks && LockScreenInput.keyPressCount == keys
-            && (entry.kind != .pinPanel || keys == entry.keys)
-        switch DialogSignals.choiceReadiness(unchanged: unchanged, enabled: enabled,
+        let start = enabled ? (same ? since ?? now : now) : nil
+        switch DialogSignals.choiceReadiness(unchanged: true, enabled: enabled,
                                             stableFor: now - (start ?? now), expired: .now() >= deadline) {
-        case .stop: stop()
+        case .stop: stop("button not steady in time")
         case .wait:
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.125) { [weak self] in
                 self?.awaitChoice(entry, pid: pid, keys: keys, clicks: clicks,
