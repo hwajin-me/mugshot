@@ -60,9 +60,8 @@ swift scripts/verify-release.swift "$MARKETING" "$BUILD"
 # Updating must be monotonic; never offer a lower Sparkle build to existing users.
 LIVE="$HERE/dist/live-appcast.xml"
 rm -f "$LIVE"
-gh release download --repo "$REPO" --pattern appcast.xml --output "$LIVE" 2>/dev/null \
-  || [ "$(gh release list --repo "$REPO" --exclude-drafts --json tagName --jq length)" = 0 ] \
-  || { echo 'Could not read the feed of the latest release' >&2; exit 1; }
+curl -fsSL https://raw.githubusercontent.com/hwajin-me/homebrew-tap/main/updates/mugshot.xml -o "$LIVE" \
+  || { echo 'Could not read the live update feed' >&2; exit 1; }
 swift scripts/release-check.swift monotonic "$BUILD" "$LIVE"
 STAGE="$HERE/dist/appcast-stage"
 rm -rf "$STAGE"
