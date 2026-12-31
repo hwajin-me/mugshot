@@ -14,4 +14,15 @@ enum TokenIdentity {
     static func ours(recorded: [String], record: [String]) -> [String] {
         recorded.filter { $0.hasPrefix(";tokenidentity;") && record.contains($0) }
     }
+
+    enum Restored { case ready, repaired, unpaired, failed }
+
+    /// Replacing the app can make macOS drop the token while the account stays paired with it. Every
+    /// administrator prompt then asks for the PIN of a card that is gone ("SmartCard initialization
+    /// error") and refuses even the login password. Pair again, or go back to the password.
+    static func restore(refresh: () -> Bool, pair: () -> Bool, unpair: () -> Bool) -> Restored {
+        if refresh() { return .ready }
+        if pair() { return .repaired }
+        return unpair() ? .unpaired : .failed
+    }
 }

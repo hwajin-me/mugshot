@@ -117,7 +117,7 @@ extension Feature {
         let plugin = "/MugshotAuth.bundle/Contents/MacOS/MugshotAuth"
         facts.adminCurrent = files.contentsEqual(atPath: resources + "/authorization" + plugin,
                                                  andPath: "/Library/Security/SecurityAgentPlugins" + plugin)
-        (facts.tokenAvailable, facts.token) = (Status.tokenAvailable, Status.tokenActive)
+        (facts.tokenAvailable, facts.token, facts.tokenLive) = (Status.tokenAvailable, Status.tokenActive, Status.tokenLive)
         let sealed = HelperManager.sealedLimits
         (facts.shape, facts.path) = (sealed.shape != nil, sealed.path != nil)
         facts.keychain = facts.keychain && !sealed.skipKeychain

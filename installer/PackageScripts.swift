@@ -220,17 +220,19 @@ enum PackageScripts {
             }
         }
         // The paired account survives an upgrade, but PlugInKit may still be
-        // discovering the replacement nested driver when setup first asks for it.
+        // discovering the replacement nested driver when setup first asks for it,
+        // or macOS may have dropped the token with the old app.
         var launch = ["-a", app]
         let pairings = NSDictionary(contentsOfFile: "/Library/Application Support/Mugshot/token.plist") as? [String: [String]]
-        let host = app + "/Contents/Library/MugshotTokenHost.app/Contents/MacOS/MugshotTokenHost"
-        if pairings?[user.name]?.isEmpty == false &&
-            (!FileManager.default.isExecutableFile(atPath: host) ||
-             runAsUser(user.uid, host, ["refresh-driver"]) != 0) {
-            fputs("Mugshot: paired driver unavailable, deferring setup until opened manually\n", stderr)
-        } else {
-            launch += ["--args", "--setup"]
+        let restored = pairings?[user.name]?.isEmpty == false
+            ? TokenPairing.restore(InstallerPaths(resources: context.scriptsDir), user: user) : .ready
+        switch restored {
+        case .ready: break
+        case .repaired: print("Mugshot: the smart card was lost in the update and is paired again")
+        case .unpaired: fputs("Mugshot: the smart card was lost in the update and is now off; turn it on again in Settings\n", stderr)
+        case .failed: fputs("Mugshot: paired driver unavailable, deferring setup until opened manually\n", stderr)
         }
+        if restored != .failed { launch += ["--args", "--setup"] }
         if runAsUser(user.uid, "/usr/bin/open", launch) != 0 {
             fputs("Mugshot: could not open setup; open Mugshot from Applications to continue\n", stderr)
         }

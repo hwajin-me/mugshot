@@ -531,6 +531,15 @@ final class HelperManager: ObservableObject {
             call({ $0.setComponent(component, enabled: false, authorization: Data(), withReply: $1) }, done)
             return
         }
+        // A pairing whose token is gone breaks the very prompt that confirms the repair: remove it
+        // first (no confirmation needed), so that macOS asks for the password.
+        if component == 3, Status.tokenActive, !Status.tokenLive {
+            setComponent(3, enabled: false) { ok, message in
+                guard ok, !Status.tokenActive else { return done(false, message) }
+                self.setComponent(3, enabled: true, done)
+            }
+            return
+        }
         authorizedCall({ $0.setComponent(component, enabled: true, authorization: $1, withReply: $2) }, done)
     }
     private func authorizedCall(

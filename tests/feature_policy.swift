@@ -56,6 +56,10 @@ import Foundation
         // The smart card alone never installs the guard: nothing is missing.
         var card = FeatureFacts()
         card.token = true
+        card.tokenLive = false
+        check(card.state(.token) == .attention("settings.notReady") && card.action(.token) == .reinstall,
+              "a pairing without its token needs repair")
+        card.tokenLive = true
         check(card.state(.safetyGuard) == .off && card.parts(for: .safetyGuard).isEmpty && card.action(.safetyGuard) != .reinstall, "no guard for the smart card")
         // Face ID before the dialog opens types nothing: only filling an open dialog does.
         for together in [false, true] {

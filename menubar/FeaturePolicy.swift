@@ -41,7 +41,7 @@ struct FeatureFacts: Equatable {
     var reattachWanted = false, reattachApplied = false
     var admin = false, adminCurrent = true, adminOff = false, adminTogether = true
     var keychain = false, system = false
-    var tokenAvailable = false, token = false
+    var tokenAvailable = false, token = false, tokenLive = true
     var shape = false, path = false, trackpads = 1
     var lock = false, lockAccess = true
     var protected = true, helperEnabled = false, helperAnswers = false, safetyGuard = false
@@ -71,7 +71,7 @@ struct FeatureFacts: Equatable {
             return !admin || adminOff ? .off : !adminCurrent ? .attention("feature.outdated") : gated()
         case .keychain: return keychain ? filling() : .off
         case .system: return system ? filling() : .off
-        case .token: return token ? gated() : tokenAvailable ? .off : .unavailable
+        case .token: return token ? (tokenLive ? gated() : .attention("settings.notReady")) : tokenAvailable ? .off : .unavailable
         case .shape, .path:
             return !(feature == .shape ? shape : path) ? .off
                 : trackpads == 0 ? .attention("shape.state.unavailable") : gated()

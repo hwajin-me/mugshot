@@ -11,6 +11,15 @@ import Foundation
         precondition(TokenIdentity.ours(recorded: [value, ";ShadowHash;HASHLIST:<x>"], record: record) == [value],
                      "only what we added, and never the password")
         precondition(TokenIdentity.ours(recorded: [value], record: Array(record.dropLast())).isEmpty)
+        // After an update: never leave the account paired with a token that is gone.
+        for (live, pairs, unpairs, expected, steps) in [
+            (true, true, true, TokenIdentity.Restored.ready, "r"), (false, true, true, .repaired, "rp"),
+            (false, false, true, .unpaired, "rpu"), (false, false, false, .failed, "rpu")] {
+            var ran = ""
+            let result = TokenIdentity.restore(refresh: { ran += "r"; return live }, pair: { ran += "p"; return pairs },
+                                               unpair: { ran += "u"; return unpairs })
+            precondition(result == expected && ran == steps, "\(expected): \(ran)")
+        }
         print("token identity: ok")
     }
 }

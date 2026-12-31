@@ -346,7 +346,8 @@ final class SecurityDialogFace {
         let enabled = !sealed.skipSystem && (defaults.object(forKey: "faceid.autofillSystem") as? Bool ?? true)
         let system = usable && enabled
         let pin = enabled && LockScreenAccessibility.controlsAllApps && Settings.dialogModeStored == "together"
-            && Status.tokenActive
+            // Without the live card "Use PIN" leads to a sheet that refuses everything: leave Touch ID there.
+            && Status.tokenActive && Status.tokenLive
         let ready = Status.enrolled && InstallIntegrity.isProtected()
         eligibility = (admin, keychain, system, pin, ready, now)
         return (admin, keychain, system, pin, ready)

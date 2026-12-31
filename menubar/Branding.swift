@@ -2,6 +2,7 @@
 import SwiftUI
 import AppKit
 import AVFoundation
+import CryptoTokenKit
 import Security
 
 /// Texte localisé (Localizable.strings, repli anglais).
@@ -414,6 +415,11 @@ enum Status {
     static var tokenActive: Bool {
         (NSDictionary(contentsOfFile: "/Library/Application Support/Mugshot/token.plist") as? [String: [String]])?[NSUserName()] != nil
     }
+    /// macOS offers the token right now. Paired without it, every PIN is refused.
+    static var tokenLive: Bool {
+        tokenWatcher.tokenIDs.contains { $0.hasPrefix("us.myong.mugshot.tokenhost.token:") }
+    }
+    private static let tokenWatcher = TKTokenWatcher()
     static var guardActive: Bool {
         FileManager.default.fileExists(atPath: "/Library/LaunchDaemons/us.myong.mugshot.guard.plist")
     }

@@ -50,6 +50,23 @@ enum TokenPairing {
         }
     }
 
+    /// After an update, for an account that was paired before it (`TokenIdentity.restore`).
+    static func restore(_ paths: InstallerPaths, user: (uid: uid_t, name: String)) -> TokenIdentity.Restored {
+        func step(_ body: (InstallReport) -> Void) -> Bool {
+            let report = InstallReport()
+            body(report)
+            if !report.ok { fputs("Mugshot: \(report.text)\n", stderr) }
+            return report.ok
+        }
+        return TokenIdentity.restore(
+            refresh: {
+                FileManager.default.isExecutableFile(atPath: hostTool)
+                    && PackageScripts.runAsUser(user.uid, hostTool, ["refresh-driver"]) == 0
+            },
+            pair: { step { enable(paths, report: $0) } },
+            unpair: { step { report in exclusively(paths, report: report) { disable(paths, only: user.name, report: report) } } })
+    }
+
     /// Every account's token. A failure means an account may still name the token: callers that
     /// go on to delete the app or the state folder must stop there.
     static func disableAll(_ paths: InstallerPaths, report: InstallReport) {

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.8] - 2026-12-31
+
+- An update that makes macOS drop the paired smart card now pairs it again, or turns it off so prompts ask for the password. Before, administrator prompts showed "SmartCard initialization error" and refused every PIN and password.
+- When the paired smart card is missing, Mugshot leaves the Touch ID prompt alone, and Settings shows the card as off so it can be repaired there.
+
 ## [2.1.7] - 2026-12-30
 
 - Finder can use your face when it changes files in a protected folder. The option is off by default, needs "Face ID first", and only accepts Apple's Finder helper working for your own Finder.

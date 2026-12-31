@@ -1500,7 +1500,8 @@ struct SettingsView: View {
         sudoOrder = Status.sudoOrder
         adminActive = Status.adminActive
         guardActive = Status.guardActive
-        tokenActive = Status.tokenActive
+        // Paired without a live token is not on: switching it on repairs the pairing.
+        tokenActive = Status.tokenActive && Status.tokenLive
         protectedInstall = InstallIntegrity.isProtected()
         enrolled = Status.enrolled
         accessibilityTrusted = LockScreenAccessibility.isTrusted
