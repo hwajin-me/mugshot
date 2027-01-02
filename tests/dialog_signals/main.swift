@@ -244,20 +244,37 @@ for text in ["Pinterest wants to use the login keychain", "typing the keychain p
 }
 do {
     var notice = DialogSignals.DeferredNotice()
-    check(!notice.visible(at: 0, idle: true) { fatalError() }, "no lookup before a deferral")
-    notice.begin(at: 10)
-    check(!notice.visible(at: 10.9, idle: true) { fatalError() }, "give a scan time to start")
-    check(notice.visible(at: 11, idle: true) { [1] }, "paired deferral without a scan")
-    check(!notice.visible(at: 12, idle: true) { [2] }, "do not follow another window")
-    check(!notice.visible(at: 13, idle: true) { fatalError() }, "no resurrection")
-    for ids: [CGWindowID] in [[], [1, 2]] {
-        notice.begin(at: 20)
-        check(!notice.visible(at: 21, idle: true) { ids }, "absent or ambiguous prompt")
+    func count(_ time: TimeInterval, _ ids: [CGWindowID]) -> Int? {
+        notice.count(at: time, scanning: false) { ids }
     }
+    check(notice.count(at: 0, scanning: false) { fatalError() } == nil, "no lookup before deferral")
+    notice.begin(at: 10)
+    check(notice.count(at: 10.9, scanning: false) { fatalError() } == nil, "allow time for a scan")
+    check(count(11, []) == nil && notice.pending, "no window yet, keep waiting")
+    check(count(15.9, [1]) == 1, "late prompt without a scan")
+    check(count(20, [1]) == 1, "late window has a full reading interval")
+    check(count(20.91, [1]) == nil && !notice.pending, "notice expires")
     notice.begin(at: 30)
-    check(!notice.visible(at: 31, idle: false) { fatalError() }, "a scan or target takes priority")
+    check(count(31, [1, 2, 1]) == 2, "report distinct prompts without choosing one")
+    check(count(32, [2]) == 1, "remaining original window")
+    check(count(33, [2, 3]) == 2, "report a second visible prompt")
+    check(count(34, [3]) == nil && !notice.pending, "never follow a replacement")
+    check(count(35, [2]) == nil, "no resurrection")
     notice.begin(at: 40)
-    check(!notice.visible(at: 46, idle: true) { fatalError() }, "expire even after sleep")
+    check(count(41, [5]) == 1, "a detected target is not a scan")
+    check(notice.count(at: 42, scanning: true) { fatalError() } == nil && !notice.pending, "scan wins immediately")
+    notice.begin(at: 50)
+    check(count(51, [6]) == 1 && count(52, []) == nil && !notice.pending, "close clears notice")
+    notice.begin(at: 60)
+    check(count(66, [7]) == nil && !notice.pending, "bounded wait for missing window")
+    notice.begin(at: 70)
+    check(count(71, [7]) == 1 && count(170, [7]) == nil, "expire after sleep")
+    notice.begin(at: 180)
+    check(count(179, [8]) == nil && !notice.pending, "clock rollback clears state")
+    notice.begin(at: 190)
+    check(count(191, [8]) == 1, "initial request")
+    notice.begin(at: 192)
+    check(count(193, [9]) == 1, "next request has an independent notice")
 }
 
 print("dialog-signals: \(failures == 0 ? "ok" : "\(failures) failed")")

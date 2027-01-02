@@ -11,28 +11,39 @@ import IOKit
 /// secure text field turns secure input on), whether the user typed since it appeared and, with
 /// the engine's note, that it is an administrator dialog for a right Mugshot wraps.
 enum DialogSignals {
-    /// A short, one-shot notice. Never feeds into target selection or authorization.
+    /// Presentation only. Window IDs never select an authentication target.
     struct DeferredNotice {
-        private var start: TimeInterval?
-        private var window: CGWindowID?
+        private var started: TimeInterval?
+        private var shown: TimeInterval?
+        private var original = Set<CGWindowID>()
+
+        var pending: Bool { started != nil }
 
         mutating func begin(at now: TimeInterval) {
-            start = now
-            window = nil
+            self = Self()
+            started = now
         }
 
-        mutating func visible(at now: TimeInterval, idle: Bool, windows: () -> [CGWindowID]) -> Bool {
-            guard let start else { return false }
-            let age = now - start
-            guard idle, (0..<6).contains(age) else { self = Self(); return false }
-            guard age >= 1 else { return false }
-            let ids = windows()
-            guard ids.count == 1, window == nil || window == ids.first else {
+        /// Wait for the first snapshot, then give even a late prompt five seconds
+        /// of guidance. Never transfer the notice to a replacement window.
+        mutating func count(at now: TimeInterval, scanning: Bool, windows: () -> [CGWindowID]) -> Int? {
+            guard let started else { return nil }
+            let age = now - started
+            guard !scanning, age >= 0, shown.map({ (0..<5).contains(now - $0) }) ?? (age < 6) else {
                 self = Self()
-                return false
+                return nil
             }
-            window = ids.first
-            return true
+            guard age >= 1 else { return nil }
+            let ids = Set(windows())
+            if shown == nil {
+                guard !ids.isEmpty else { return nil }
+                shown = now
+                original = ids
+            } else {
+                original.formIntersection(ids)
+                guard !original.isEmpty else { self = Self(); return nil }
+            }
+            return ids.count
         }
     }
 

@@ -297,12 +297,25 @@ extension AppController: SPUUpdaterDelegate {
     private var menuImage: NSImage?
     private var scans = 0
     private var pulse: Timer?
+    private var scanExpiry: Timer?
 
     /// The icon breathes while the engine scans; with Reduce Motion it is only dimmed.
     /// `nil` forgets all scans.
     func scanChanged(_ delta: Int?) {
         scans = delta.map { max(0, scans + $0) } ?? 0
+        // Socket requests can fail before a scan starts, and token scans can
+        // start outside the dialog watcher. Use the engine's actual events.
+        SecurityDialogFace.shared.engineScanChanged(active: scans > 0)
         guard scans > 0 else { return stopPulse() }
+        // The watchdog must run even with Reduce Motion or no menu image.
+        if delta == 1 {
+            scanExpiry?.invalidate()
+            let expiry = Timer(timeInterval: 90, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scanChanged(nil) }
+            }
+            RunLoop.main.add(expiry, forMode: .common)
+            scanExpiry = expiry
+        }
         guard pulse == nil, let base = menuImage else { return }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             statusItem.button?.image = Self.faded(base, 0.5)
@@ -310,11 +323,9 @@ extension AppController: SPUUpdaterDelegate {
         }
         let frames = (0..<16).map { Self.faded(base, 0.65 + 0.35 * cos(Double($0) / 16 * 2 * .pi)) }
         var next = 0
-        let started = Date()
         let timer = Timer(timeInterval: 1.0 / 16, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                // No scan lasts this long: a lost end must not leave the icon moving.
-                guard let self, Date().timeIntervalSince(started) < 90 else { self?.scanChanged(nil); return }
+                guard let self else { return }
                 next = (next + 1) % frames.count
                 self.statusItem.button?.image = frames[next]
             }
@@ -325,6 +336,8 @@ extension AppController: SPUUpdaterDelegate {
     }
 
     private func stopPulse() {
+        scanExpiry?.invalidate()
+        scanExpiry = nil
         pulse?.invalidate()
         pulse = nil
         statusItem.button?.image = menuImage

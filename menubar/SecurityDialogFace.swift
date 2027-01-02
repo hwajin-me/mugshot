@@ -103,20 +103,39 @@ final class SecurityDialogFace {
     private var authorizationHint: Date?
     private var deferredNotice = DialogSignals.DeferredNotice()
     private var guidance: NSPanel?
+    private var guidanceCount = 0
+    private var guidanceScreen: NSRect?
+
+    private var engineScanning = false
+
+    func engineScanChanged(active: Bool) {
+        engineScanning = active
+        if active { dismissGuidance() }
+    }
+
+    private func dismissGuidance() {
+        deferredNotice = .init()
+        hideGuidance()
+    }
 
     private func hideGuidance() {
         guidance?.orderOut(nil)
         guidance = nil
     }
 
-    /// A paired account cannot prescan an opaque PIN prompt. Give the user a
-    /// status HUD without touching the prompt, changing focus or simulating a scan.
+    /// Only a real scan supersedes the notice. An AX target may be waiting
+    /// indefinitely for its field or for a decision from macOS.
     private func updateGuidance() {
-        let visible = deferredNotice.visible(at: ProcessInfo.processInfo.systemUptime,
-            idle: timer != nil && scanning == nil && activePrompt == nil && !prescanning) {
-            guard LockScreenDestination.peerSessionActive, !HelperManager.shared.sealPending,
-                  UserDefaults.standard.object(forKey: "faceid.hud") as? Bool != false else { return [] }
-            return Self.panelAgents.flatMap { identifier in
+        guard deferredNotice.pending else { return }
+        guard timer != nil, LockScreenDestination.peerSessionActive,
+              !HelperManager.shared.sealPending,
+              UserDefaults.standard.object(forKey: "faceid.hud") as? Bool != false else {
+            dismissGuidance()
+            return
+        }
+        let count = deferredNotice.count(at: Date().timeIntervalSinceReferenceDate,
+                                          scanning: engineScanning) {
+            Self.panelAgents.flatMap { identifier in
                 NSRunningApplication.runningApplications(withBundleIdentifier: identifier).flatMap { app -> [CGWindowID] in
                     let pid = app.processIdentifier
                     guard !app.isTerminated, Self.appleIdentifier(pid) == identifier else { return [] }
@@ -124,12 +143,17 @@ final class SecurityDialogFace {
                 }
             }
         }
-        guard visible else { hideGuidance(); return }
-        guard guidance == nil, let screen = NSScreen.main else { return }
+        guard let count else { hideGuidance(); return }
+        guard let screen = NSScreen.main else { hideGuidance(); return }
+        guard guidance == nil || count != guidanceCount || guidanceScreen != screen.visibleFrame else { return }
+        hideGuidance()
+        guidanceCount = count
+        guidanceScreen = screen.visibleFrame
         Self.log.notice("Deferred authorization: no scan started, leaving the prompt to macOS")
         let frame = screen.visibleFrame
         let width = min(340, frame.width)
-        let label = NSTextField(wrappingLabelWithString: L("dialog.review.native"))
+        let message = count > 1 ? String(format: L("dialog.review.multiple"), count) : L("dialog.review.native")
+        let label = NSTextField(wrappingLabelWithString: message)
         label.font = .systemFont(ofSize: 14, weight: .medium)
         label.alignment = .center
         label.preferredMaxLayoutWidth = width - 32
@@ -191,8 +215,7 @@ final class SecurityDialogFace {
         cancelScan()
         authorizationHint = Date()
         hideGuidance()
-        deferredNotice = .init()
-        if Status.tokenActive { deferredNotice.begin(at: ProcessInfo.processInfo.systemUptime) }
+        deferredNotice.begin(at: Date().timeIntervalSinceReferenceDate)
         let eligible = currentEligibility()
         if DialogSignals.mayPrescanAdministrator(paired: Status.tokenActive, readable: open != nil, admin: eligible.admin),
            eligible.ready, LockScreenDestination.peerSessionActive, scanning == nil, stopping == nil {
@@ -338,8 +361,7 @@ final class SecurityDialogFace {
     }
 
     func stop() {
-        deferredNotice = .init()
-        hideGuidance()
+        dismissGuidance()
         reviewNotice = nil
         invalidateDelivery()
         pendingAdmin = nil
@@ -432,8 +454,7 @@ final class SecurityDialogFace {
             if !s.request.isRunning || Date().timeIntervalSince(s.since) > 1 { stopping = nil }
         }
         guard LockScreenDestination.peerSessionActive else {
-            deferredNotice = .init()
-            hideGuidance()
+            dismissGuidance()
             settled = true
             invalidateDelivery()
             cancelScan()
@@ -701,8 +722,7 @@ final class SecurityDialogFace {
     }
 
     private func scan(kind: Kind, attempt: Int = 0, _ done: @escaping @MainActor (Bool) -> Void) {
-        deferredNotice = .init()
-        hideGuidance()
+        // A request can fail before SCAN_BEGIN. Only the engine event retires the notice.
         // Straight to the engine socket: no client process to launch before the camera starts.
         let request = EngineRequest()
         let epoch = generation
