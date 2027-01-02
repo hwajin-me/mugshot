@@ -11,6 +11,31 @@ import IOKit
 /// secure text field turns secure input on), whether the user typed since it appeared and, with
 /// the engine's note, that it is an administrator dialog for a right Mugshot wraps.
 enum DialogSignals {
+    /// A short, one-shot notice. Never feeds into target selection or authorization.
+    struct DeferredNotice {
+        private var start: TimeInterval?
+        private var window: CGWindowID?
+
+        mutating func begin(at now: TimeInterval) {
+            start = now
+            window = nil
+        }
+
+        mutating func visible(at now: TimeInterval, idle: Bool, windows: () -> [CGWindowID]) -> Bool {
+            guard let start else { return false }
+            let age = now - start
+            guard idle, (0..<6).contains(age) else { self = Self(); return false }
+            guard age >= 1 else { return false }
+            let ids = windows()
+            guard ids.count == 1, window == nil || window == ids.first else {
+                self = Self()
+                return false
+            }
+            window = ids.first
+            return true
+        }
+    }
+
     /// Presentation only. A window count never selects a target or grants approval.
     enum ReviewNotice: Equatable {
         case multiple(Int)

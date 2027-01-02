@@ -101,6 +101,60 @@ final class SecurityDialogFace {
     private var blindScanning: CGWindowID?
     /// The engine handed an administrator right to the dialog (it deferred its own scan).
     private var authorizationHint: Date?
+    private var deferredNotice = DialogSignals.DeferredNotice()
+    private var guidance: NSPanel?
+
+    private func hideGuidance() {
+        guidance?.orderOut(nil)
+        guidance = nil
+    }
+
+    /// A paired account cannot prescan an opaque PIN prompt. Give the user a
+    /// status HUD without touching the prompt, changing focus or simulating a scan.
+    private func updateGuidance() {
+        let visible = deferredNotice.visible(at: ProcessInfo.processInfo.systemUptime,
+            idle: timer != nil && scanning == nil && activePrompt == nil && !prescanning) {
+            guard LockScreenDestination.peerSessionActive, !HelperManager.shared.sealPending,
+                  UserDefaults.standard.object(forKey: "faceid.hud") as? Bool != false else { return [] }
+            return Self.panelAgents.flatMap { identifier in
+                NSRunningApplication.runningApplications(withBundleIdentifier: identifier).flatMap { app -> [CGWindowID] in
+                    let pid = app.processIdentifier
+                    guard !app.isTerminated, Self.appleIdentifier(pid) == identifier else { return [] }
+                    return DialogSignals.windows(of: pid).map(\.id)
+                }
+            }
+        }
+        guard visible else { hideGuidance(); return }
+        guard guidance == nil, let screen = NSScreen.main else { return }
+        Self.log.notice("Deferred authorization: no scan started, leaving the prompt to macOS")
+        let frame = screen.visibleFrame
+        let width = min(340, frame.width)
+        let label = NSTextField(wrappingLabelWithString: L("dialog.review.native"))
+        label.font = .systemFont(ofSize: 14, weight: .medium)
+        label.alignment = .center
+        label.preferredMaxLayoutWidth = width - 32
+        let height = label.fittingSize.height + 28
+        let rect = NSRect(x: frame.midX - width / 2, y: frame.maxY - height - 12, width: width, height: height)
+        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.level = .floating
+        panel.collectionBehavior = [.transient, .fullScreenAuxiliary, .moveToActiveSpace]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: rect.size))
+        background.material = .hudWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 16
+        background.layer?.masksToBounds = true
+        label.frame = background.bounds.insetBy(dx: 16, dy: 14)
+        background.addSubview(label)
+        panel.contentView = background
+        guidance = panel
+        panel.orderFrontRegardless()
+    }
     static let log = Logger(subsystem: "us.myong.mugshot", category: "dialog")
 
     /// The engine deferred an administrator right to the dialog: the SecurityAgent window
@@ -136,6 +190,9 @@ final class SecurityDialogFace {
         invalidateDelivery()
         cancelScan()
         authorizationHint = Date()
+        hideGuidance()
+        deferredNotice = .init()
+        if Status.tokenActive { deferredNotice.begin(at: ProcessInfo.processInfo.systemUptime) }
         let eligible = currentEligibility()
         if DialogSignals.mayPrescanAdministrator(paired: Status.tokenActive, readable: open != nil, admin: eligible.admin),
            eligible.ready, LockScreenDestination.peerSessionActive, scanning == nil, stopping == nil {
@@ -281,6 +338,8 @@ final class SecurityDialogFace {
     }
 
     func stop() {
+        deferredNotice = .init()
+        hideGuidance()
         reviewNotice = nil
         invalidateDelivery()
         pendingAdmin = nil
@@ -310,6 +369,7 @@ final class SecurityDialogFace {
     private func tick() {
         guard timer != nil else { return }
         poll()
+        updateGuidance()
         if timer != nil { schedule() }
     }
 
@@ -372,6 +432,8 @@ final class SecurityDialogFace {
             if !s.request.isRunning || Date().timeIntervalSince(s.since) > 1 { stopping = nil }
         }
         guard LockScreenDestination.peerSessionActive else {
+            deferredNotice = .init()
+            hideGuidance()
             settled = true
             invalidateDelivery()
             cancelScan()
@@ -639,6 +701,8 @@ final class SecurityDialogFace {
     }
 
     private func scan(kind: Kind, attempt: Int = 0, _ done: @escaping @MainActor (Bool) -> Void) {
+        deferredNotice = .init()
+        hideGuidance()
         // Straight to the engine socket: no client process to launch before the camera starts.
         let request = EngineRequest()
         let epoch = generation

@@ -242,5 +242,23 @@ for text in ["Enter the PIN for the keychain", "키체인의 PIN을 입력하십
 for text in ["Pinterest wants to use the login keychain", "typing the keychain password", "shipping"] {
     check(!DialogSignals.mentionsPIN(text), "not a PIN: \(text)")
 }
+do {
+    var notice = DialogSignals.DeferredNotice()
+    check(!notice.visible(at: 0, idle: true) { fatalError() }, "no lookup before a deferral")
+    notice.begin(at: 10)
+    check(!notice.visible(at: 10.9, idle: true) { fatalError() }, "give a scan time to start")
+    check(notice.visible(at: 11, idle: true) { [1] }, "paired deferral without a scan")
+    check(!notice.visible(at: 12, idle: true) { [2] }, "do not follow another window")
+    check(!notice.visible(at: 13, idle: true) { fatalError() }, "no resurrection")
+    for ids: [CGWindowID] in [[], [1, 2]] {
+        notice.begin(at: 20)
+        check(!notice.visible(at: 21, idle: true) { ids }, "absent or ambiguous prompt")
+    }
+    notice.begin(at: 30)
+    check(!notice.visible(at: 31, idle: false) { fatalError() }, "a scan or target takes priority")
+    notice.begin(at: 40)
+    check(!notice.visible(at: 46, idle: true) { fatalError() }, "expire even after sleep")
+}
+
 print("dialog-signals: \(failures == 0 ? "ok" : "\(failures) failed")")
 exit(failures == 0 ? 0 : 1)

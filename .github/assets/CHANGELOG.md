@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.10] - 2027-01-02
+
+- If a paired Mac waits on a visible system prompt without starting a face scan, Mugshot shows a brief notice and leaves the prompt under macOS control.
+- Settings › Tests now includes a fingerprint-only Touch ID check with the macOS error code if it fails. The existing password panel test remains available.
+
 ## [2.1.9] - 2026-12-31
 
 - A Touch ID prompt that is still appearing when your face matches no longer ends the attempt: Mugshot waits for its button and then presses "Use Password" or "Use PIN".

@@ -8,7 +8,7 @@ import Security
 import SwiftUI
 
 enum AuthTest: String, CaseIterable, Identifiable {
-    case face, pattern, peer, admin, finder, keychain, panel, sudo, card, lock
+    case face, pattern, peer, admin, finder, keychain, touch, panel, sudo, card, lock
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -18,7 +18,8 @@ enum AuthTest: String, CaseIterable, Identifiable {
         case .finder: return "folder.badge.gearshape"
         case .admin: return "lock.shield"
         case .keychain: return "key"
-        case .panel: return "touchid"
+        case .touch: return "touchid"
+        case .panel: return "macwindow"
         case .sudo: return "terminal"
         case .card: return "simcard"
         case .lock: return "lock.display"
@@ -99,6 +100,20 @@ enum AuthTest: String, CaseIterable, Identifiable {
                 Task { @MainActor in
                     self.finish(test, ok, ok ? "approved" : "refused, or no paired Mac is required and in reach")
                 }
+            }
+        case .touch:
+            let context = LAContext()
+            context.localizedFallbackTitle = ""
+            var error: NSError?
+            let policy = LAPolicy.deviceOwnerAuthenticationWithBiometrics
+            guard context.canEvaluatePolicy(policy, error: &error), context.biometryType == .touchID else {
+                context.invalidate()
+                return finish(test, false, error.map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "Touch ID unavailable")
+            }
+            context.evaluatePolicy(policy, localizedReason: L("tests.reason")) { ok, error in
+                context.invalidate()
+                let detail = error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) \($0.localizedDescription)" } ?? "OK"
+                Task { @MainActor in self.finish(test, ok, detail) }
             }
         case .panel:
             let context = LAContext()

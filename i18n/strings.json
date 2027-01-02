@@ -2702,6 +2702,19 @@
       "nl": "Controleer het verzoek en gebruik Touch ID of kies ‘Gebruik wachtwoord…’ in macOS.",
       "ru": "Проверьте запрос и используйте Touch ID или выберите «Использовать пароль…» в macOS."
     },
+    "dialog.review.native": {
+      "en": "Mugshot couldn’t start a face scan. Review the request in macOS.",
+      "ko": "Mugshot이 얼굴 스캔을 시작하지 못했습니다. macOS에서 요청을 확인하세요.",
+      "ja": "Mugshot は顔スキャンを開始できませんでした。macOS で要求を確認してください。",
+      "zh-Hans": "Mugshot 无法开始面部扫描。请在 macOS 中查看请求。",
+      "de": "Mugshot konnte den Gesichtsscan nicht starten. Prüfe die Anfrage in macOS.",
+      "fr": "Mugshot n’a pas pu lancer la reconnaissance faciale. Vérifiez la demande dans macOS.",
+      "es": "Mugshot no pudo iniciar el escaneo facial. Revisa la solicitud en macOS.",
+      "it": "Mugshot non ha avviato la scansione del volto. Verifica la richiesta in macOS.",
+      "pt-BR": "O Mugshot não conseguiu iniciar a leitura facial. Confira a solicitação no macOS.",
+      "nl": "Mugshot kon de gezichtsscan niet starten. Controleer het verzoek in macOS.",
+      "ru": "Mugshot не удалось запустить сканирование лица. Проверьте запрос в macOS."
+    },
     "dialog.review.focus": {
       "en": "Select the macOS prompt and review it directly.",
       "ko": "macOS 요청 창을 선택해 직접 확인하세요.",
@@ -9063,6 +9076,32 @@
       "pt-BR": "Lê um item temporário e o apaga.",
       "ru": "Читает временный объект и удаляет его.",
       "zh-Hans": "读取临时项目后删除。"
+    },
+    "tests.touch": {
+      "en": "Touch ID",
+      "ko": "Touch ID",
+      "ja": "Touch ID",
+      "zh-Hans": "Touch ID",
+      "de": "Touch ID",
+      "fr": "Touch ID",
+      "es": "Touch ID",
+      "it": "Touch ID",
+      "pt-BR": "Touch ID",
+      "nl": "Touch ID",
+      "ru": "Touch ID"
+    },
+    "tests.touch.desc": {
+      "en": "Test your fingerprint without password or PIN fallback.",
+      "ko": "암호나 PIN 없이 지문만 테스트합니다.",
+      "ja": "パスワードや PIN を使わずに指紋をテストします。",
+      "zh-Hans": "仅测试指纹，不使用密码或 PIN。",
+      "de": "Fingerabdruck ohne Passwort oder PIN testen.",
+      "fr": "Testez votre empreinte sans mot de passe ni code PIN.",
+      "es": "Prueba tu huella sin contraseña ni PIN.",
+      "it": "Prova l’impronta senza password o PIN.",
+      "pt-BR": "Teste a impressão digital sem senha ou PIN.",
+      "nl": "Test je vingerafdruk zonder wachtwoord of pincode.",
+      "ru": "Проверка отпечатка пальца без пароля и PIN-кода."
     },
     "tests.panel": {
       "de": "Touch ID / Passwortfenster",
